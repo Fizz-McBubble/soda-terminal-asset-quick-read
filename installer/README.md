@@ -1,6 +1,20 @@
 # Independent Asset Quick Read installer
 
-Current release preparation: setup 1.2.0 includes Bridge 1.1.0 and the rebuilt probe. Client dispatch version and seed-format causes remain distinct; repair errors preserve the actual switch operation. Published 1.1.9 / Bridge 1.0.12 identities remain recognized; historical releases are not renamed or replaced. It adds bounded installer failure operation/kind/native error diagnostics and recognizes the published 1.1.7 catalog and uninstaller for upgrade/removal. NSIS uses a 96 MB LZMA dictionary to avoid compiler allocation failures. Existing permission, rollback, driver and user-data protection remains. Historical implementation notes follow.
+## Setup 1.2.5
+
+Setup, uninstall and installer feedback can be used in Simplified Chinese and English. The Windows display language sets the default. Prepend `--lang en` or `--lang zh-CN` to override it for this launch. Setup 1.2.5 reuses the exact payload from published Setup 1.2.4, including Bridge 1.1.2 and the existing protocol identity. The reused Bridge binary corresponds to the original source on the [1.2.4 release page](https://github.com/Fizz-McBubble/soda-terminal-asset-quick-read/releases/tag/v1.2.4). The Setup source adds recognition of the prior 1.2.4 service.
+
+To rebuild with the published payload, run `./Build-AssetQuickReadInstaller.ps1 -BridgeOutputDirectory <previous-bridge-output> -OutputDirectory <new-output> -NsisPath <pinned-makensis.exe> -ReusePublishedPayloadDirectory <verified-1.2.4-build-root> -RunTests`. The reuse root contains the original catalog and `setup/payload/asset-quick-read.zip`. Provide the same root in `SODA_ASSET_QUICK_READ_PREVIOUS_PACKAGE` to run the published upgrade and rollback fixture.
+
+## Published 1.2.3
+
+Setup 1.2.3 includes Bridge 1.1.1 and recognizes verified 1.2.0, 1.2.1 and 1.2.2 installations. The isolated installer check used the published 1.2.1 package for upgrade and rollback. The full setup executable also recognized the local 1.2.1 registration in read-only inspection. In-game readback is separate.
+
+## Historical builds
+
+Current unpublished candidate: setup **1.2.1** includes Bridge **1.1.1**, the next decimal increments from published setup 1.2.0 / Bridge 1.1.0. Former setup 1.3.0 / Bridge 1.2.0 outputs were internal experiments and remain preserved; they are not published compatibility entries. Game protocol and Rust package identities are unchanged. Existing protocol, download, permission, rollback and user-data protections are unchanged by this correction.
+
+Candidate setup 1.2.1 was built on 2026-10-26 after explicit authorization to restore the exact quarantined WinDivert archive and verify its pinned bytes and kernel signature. Installer fixture checks passed (2815 assertions); the final EXE's read-only inspection exited 0 without registry writes, installed-file changes or capture. Protection settings were unchanged. Current-machine 3.3 install/connect/capture/stage/import/refresh/restore acceptance remains pending, and nothing has been released. Historical implementation notes follow.
 
 
 

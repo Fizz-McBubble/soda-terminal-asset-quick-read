@@ -11,12 +11,12 @@ internal static class Security
     internal static bool ValidOrigin(string? origin) => origin is not null && Origins.Contains(origin, StringComparer.Ordinal);
     internal static readonly Dictionary<string, string> Pinned = new(StringComparer.Ordinal)
     {
-        ["soda-asset-capture.exe"] = "8D8F05E53A2C72356D076CD36902C3CEEF1616DC65FA0BAA89D7005B4C4764F4",
+        ["soda-asset-capture.exe"] = "D2C3FE9197E8327C19846C1AAEB6A176F88DA7BF4CC7F985644593B14D37295B",
         ["WinDivert.dll"] = "C1E060EE19444A259B2162F8AF0F3FE8C4428A1C6F694DCE20DE194AC8D7D9A2",
         ["WinDivert64.sys"] = "8DA085332782708D8767BCACE5327A6EC7283C17CFB85E40B03CD2323A90DDC2",
-        ["assets/manifest.json"] = "CAEBBE1A8AC8324109521B1477F67F6B10E387FC2B550486DE044027121D1CF8",
-        ["assets/datamine.json"] = "C7FAC8E4CDF0E59CAD967AA0C8A21D5DB54E746902E484DF632E65800F127F04",
-        ["assets/nap.json"] = "8FFA529920FE01265A8538BE06B821DC9B62247419C2200C837F24F4441F6DF6"
+        ["assets/manifest.json"] = "51E8ABAE32626D5AF04D73E5BA322EC828A68381DECD846203CA5762EC1F9433",
+        ["assets/datamine.json"] = "359BFFE84C9336C05E9670F4F3CE91B8A55C5B276D93AB3A4912C326118BC5F8",
+        ["assets/nap.json"] = "EB2B8E6A0781DC43B3B30AE2A5B94AFE5EC49E1DEADE52AE5759FC8CE1B541B3"
     };
     internal static string RuntimeDirectory => Path.Combine(AppContext.BaseDirectory, "runtime");
     internal static void VerifyRuntime(string root)

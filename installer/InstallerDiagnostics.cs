@@ -59,38 +59,38 @@ internal sealed class InstallerDiagnostics(string directory, Action<string>? pha
         return "installer_local_operation_failed";
     }
     internal static string Message(string code, InstallerFailureEvidence? failure = null) =>
-        failure is { Operation: "repair_switch", NativeErrorCode: 5 } ? "系统未允许切换现有版本目录，文件占用也可能导致此错误。"
-        : code == "another_installer_is_running" ? "已有安装正在进行，请稍后重试。"
-        : code == "installed_repair_files_in_use" ? "现有程序文件暂不可切换，请查看详情后重试。"
-        : code == "installed_repair_switch_unavailable" ? "现有版本暂不可切换，原因未明，请查看详情。"
-        : code == "installed_repair_restore_conflict" ? "修复回滚遇到目录变化，原目录备份已保留。"
-        : code == "installed_version_path_conflict" ? "安装版本路径冲突，原有文件已保留。"
-        : code.StartsWith("protocol_download_") ? "所需数据下载或校验失败，请查看安装详情后重试。"
-        : code.StartsWith("payload_") || code.StartsWith("catalog_") || code.StartsWith("offline_payload_") ? "安装包准备或校验失败，请重新下载。"
-        : code.Contains("registration") || code.Contains("shortcut_conflict") || code.Contains("uninstaller_file_conflict") ? "现有安装入口不匹配，请查看详情；已有版本已保留。"
-        : code == "installer_access_denied" ? "安装目录访问被拒绝，已有版本和读取结果保留。"
-        : "安装未完成，请查看安装详情后重试。";
+        failure is { Operation: "repair_switch", NativeErrorCode: 5 } ? NativeUi.Text("系统未允许切换现有版本目录，文件占用也可能导致此错误。", "Windows blocked switching the installed version folder. Files in use can also cause this error.")
+        : code == "another_installer_is_running" ? NativeUi.Text("已有安装正在进行，请稍后重试。", "Setup is already running. Try again in a moment.")
+        : code == "installed_repair_files_in_use" ? NativeUi.Text("现有程序文件暂不可切换，请查看详情后重试。", "The installed program files cannot be switched. Review the details and retry.")
+        : code == "installed_repair_switch_unavailable" ? NativeUi.Text("现有版本暂不可切换，原因未明，请查看详情。", "Could not switch the installed version. Review the installation details.")
+        : code == "installed_repair_restore_conflict" ? NativeUi.Text("修复回滚遇到目录变化，原目录备份已保留。", "The folder changed during rollback. Setup kept the original folder backup.")
+        : code == "installed_version_path_conflict" ? NativeUi.Text("安装版本路径冲突，原有文件已保留。", "The version folder conflicts with an existing file. Existing files were kept.")
+        : code.StartsWith("protocol_download_") ? NativeUi.Text("所需数据下载或校验失败，请查看安装详情后重试。", "Could not download or verify the required data. Try again.")
+        : code.StartsWith("payload_") || code.StartsWith("catalog_") || code.StartsWith("offline_payload_") ? NativeUi.Text("安装包准备或校验失败，请重新下载。", "Setup could not prepare or verify the package. Download it again.")
+        : code.Contains("registration") || code.Contains("shortcut_conflict") || code.Contains("uninstaller_file_conflict") ? NativeUi.Text("现有安装入口不匹配，请查看详情；已有版本已保留。", "The registered shortcuts or launch links do not match. Review the details. The existing version was kept.")
+        : code == "installer_access_denied" ? NativeUi.Text("安装目录访问被拒绝，已有版本和读取结果保留。", "Access to the installation folder was denied. Existing versions and read results were kept.")
+        : NativeUi.Text("安装未完成，请查看安装详情后重试。", "Setup could not finish. Review the installation details and retry.");
     internal static string RecoveryAction(string code) => code switch
     {
-        "installed_repair_files_in_use" or "installed_repair_switch_unavailable" => "请先在网页完成或取消读取，再退出已确认的资产快读后重试；仍失败可保存工作并重启电脑。不要结束未知进程。",
-        "installed_repair_restore_conflict" => "原目录保存在 versions 下本次 .repair- 开头的目录中。请反馈诊断，保留该目录与本次 .install- 目录，不要删除或手动覆盖。",
-        "installed_version_path_conflict" => "版本目录的位置已有文件，安装器不会覆盖它。请反馈诊断，不要删除该文件或整个安装目录。",
+        "installed_repair_files_in_use" or "installed_repair_switch_unavailable" => NativeUi.Text("请先在网页完成或取消读取，再退出已确认的资产快读后重试；仍失败可保存工作并重启电脑。不要结束未知进程。", "Finish or cancel the read on the website, exit the verified Asset Quick Read service and retry. If needed, save your work and restart Windows. Leave unrecognized processes running."),
+        "installed_repair_restore_conflict" => NativeUi.Text("原目录保存在 versions 下本次 .repair- 开头的目录中。请反馈诊断，保留该目录与本次 .install- 目录，不要删除或手动覆盖。", "The original folder was saved under versions in the .repair- folder for this attempt. Send feedback and keep this folder and the matching .install- folder intact."),
+        "installed_version_path_conflict" => NativeUi.Text("版本目录的位置已有文件，安装器不会覆盖它。请反馈诊断，不要删除该文件或整个安装目录。", "A file already occupies the version folder path. Setup kept it. Send feedback and leave the file and installation folder intact."),
         _ => "",
     };
     internal static string UninstallMessage(string code) => code switch
     {
-        "uninstaller_service_stop_failed" => "连接服务状态已变化，卸载已中止。",
-        "uninstaller_files_in_use" => "仍有程序文件被占用，卸载未完成。",
-        "installer_access_denied" => "程序文件被拒绝删除，卸载未完成。",
-        "installer_cancelled" => "卸载已取消，已有文件和结果保留。",
-        _ => "卸载未完成，已有文件和结果保留。",
+        "uninstaller_service_stop_failed" => NativeUi.Text("连接服务状态已变化，卸载已中止。", "The connection service changed. Uninstallation stopped."),
+        "uninstaller_files_in_use" => NativeUi.Text("仍有程序文件被占用，卸载未完成。", "Program files are still in use. Uninstallation could not finish."),
+        "installer_access_denied" => NativeUi.Text("程序文件被拒绝删除，卸载未完成。", "Windows denied removal of program files. Uninstallation could not finish."),
+        "installer_cancelled" => NativeUi.Text("卸载已取消，已有文件和结果保留。", "Uninstallation was cancelled. Existing files and results were kept."),
+        _ => NativeUi.Text("卸载未完成，已有文件和结果保留。", "Uninstallation could not finish. Existing files and results were kept."),
     };
     internal static string UninstallRecovery(string code) => code switch
     {
-        "uninstaller_service_stop_failed" => "请先完成或取消读取，再重试卸载；仍失败请反馈诊断。工具不会结束未知进程。",
-        "uninstaller_files_in_use" => "请先完成或取消读取，再重试卸载。仍失败请反馈诊断，不要删除版本目录或结束未知进程。",
-        "installer_access_denied" => "已有文件与读取结果保留；共享驱动不会被停止或删除。请反馈诊断，不要删除版本目录或手动修改权限。",
-        _ => "请重试卸载；仍失败请反馈诊断。读取结果与账户数据保留。",
+        "uninstaller_service_stop_failed" => NativeUi.Text("请先完成或取消读取，再重试卸载；仍失败请反馈诊断。工具不会结束未知进程。", "Finish or cancel the read and retry the uninstall. Send feedback if the issue continues. Unrecognized processes are left running."),
+        "uninstaller_files_in_use" => NativeUi.Text("请先完成或取消读取，再重试卸载。仍失败请反馈诊断，不要删除版本目录或结束未知进程。", "Finish or cancel the read and retry the uninstall. Send feedback if the issue continues. Keep the version folder intact and leave unrecognized processes running."),
+        "installer_access_denied" => NativeUi.Text("已有文件与读取结果保留；共享驱动不会被停止或删除。请反馈诊断，不要删除版本目录或手动修改权限。", "Existing files, read results and the shared driver were kept. Send feedback. Leave the version folder and its permissions intact."),
+        _ => NativeUi.Text("请重试卸载；仍失败请反馈诊断。读取结果与账户数据保留。", "Retry the uninstall and send feedback if the issue continues. Read results and account data were kept."),
     };
     internal void Identity(string stage, bool registrationExists, string previousVersion, bool ownedShape, bool sameVersion, bool upgrading, bool stubExists, string knownPin, bool expectedMatch, bool registrySnapshotChanged, bool stubSnapshotChanged)
     {

@@ -139,8 +139,12 @@ internal static class Tests
                 Check(rustNotices.Contains("Package: ring 0.17.14") && rustNotices.Contains("BEGIN LICENSE-BoringSSL") && rustNotices.Contains("Package: unicode-ident 1.0.26") && rustNotices.Contains("BEGIN LICENSE-UNICODE"), "complete_complex_dependency_notices");
                 Check(File.Exists(Path.Combine(realTarget, "licenses", "Rust-STDLIB-COPYRIGHT.html")), "rust_standard_library_notice");
                 using (var publicZip = ZipFile.OpenRead(realArchive)) Check(!publicZip.Entries.Any(x => x.FullName.StartsWith("runtime/assets/")), "public_payload_excludes_protocol_assets");
+                using var sourceStream = typeof(Tests).Assembly.GetManifestResourceStream("protocol-source.json")!;
+                using var source = JsonDocument.Parse(sourceStream);
+                var repoPath = new Uri(source.RootElement.GetProperty("repository").GetString()!).AbsolutePath;
+                var revision = source.RootElement.GetProperty("commit").GetString();
                 foreach (var pin in realCatalog.Files.Where(x => x.Download))
-                    Check(ProtocolDownload.Url(pin).StartsWith("https://raw.githubusercontent.com/AleXu224/zzz_packet_capture/444d2ccf3bae448d6a205e5d35107e85d462875a/assets/", StringComparison.Ordinal), "fixed_protocol_source");
+                    Check(ProtocolDownload.Url(pin) == $"https://raw.githubusercontent.com{repoPath}/{revision}/assets/{Path.GetFileName(pin.Path)}", "fixed_protocol_source");
                 Refuses(() => ProtocolDownload.Url(new CatalogFile("runtime/assets/evil.json", 1, "wrong", true)), "arbitrary_download_rejected");
                 var rejectedRoot = Path.Combine(root, "download-failure"); var rejectedRegistration = new Registration();
                 Refuses(() => InstallEngine.Install(realArchive, realCatalog, rejectedRoot, rejectedRegistration, CancellationToken.None, _ => { }, (_, _) => throw new IOException("synthetic_download_failure")), "download_failure");

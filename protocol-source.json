@@ -1,22 +1,24 @@
 {
   "repository": "https://github.com/AleXu224/zzz_packet_capture",
-  "commit": "444d2ccf3bae448d6a205e5d35107e85d462875a",
-  "commitTimestamp": "2026-10-21T21:31:43Z",
-  "observedAt": "2026-10-23",
+  "commit": "f86c1876ae03b2ffe6ccd4b043a944d11c8dfb8d",
+  "commitTimestamp": "2026-12-02T16:29:44Z",
+  "archiveSha256": "56cec9e27b06a27c74f5e15d6c5e3f875e9e03be8cf734531cfd480ab8c462c2",
+  "archiveSize": 373423,
+  "observedAt": "2026-12-03",
   "license": "MIT",
   "licenseSha256": "7d6d35225a5b07b2ded6eb5e61036a36a469f915b911e11948dcd4062165ac44",
   "files": {
     "manifest.json": {
       "size": 24,
-      "sha256": "caebbe1a8ac8324109521b1477f67f6b10e387fc2b550486de044027121d1cf8"
+      "sha256": "51e8abae32626d5af04d73e5ba322ec828a68381decd846203ca5762ec1f9433"
     },
     "datamine.json": {
-      "size": 1131,
-      "sha256": "c7fac8e4cdf0e59cad967aa0c8a21d5db54e746902e484df632e65800f127f04"
+      "size": 1134,
+      "sha256": "359bffe84c9336c05e9670f4f3ce91b8a55c5b276d93ab3a4912c326118bc5f8"
     },
     "nap.json": {
-      "size": 1987946,
-      "sha256": "8ffa529920fe01265a8538be06b821dc9b62247419c2200c837f24f4441f6df6"
+      "size": 2073257,
+      "sha256": "eb2b8e6a0781dc43b3b30ae2a5b94afe5ec49e1deade52ae5759fc8ce1b541b3"
     }
   }
 }

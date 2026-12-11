@@ -2,14 +2,14 @@
 param(
     [switch]$RunTests,
     [switch]$Offline,
-    [string]$RustProfile = 'E:\DevTools\Rust\cargo\tauri-msvc-env.ps1',
+    [string]$RustProfile = '',
     [string]$TargetDirectory,
     [string]$TemporaryDirectory,
     [string]$RuntimeDirectory,
     [string]$DownloadDirectory
 )
 $ErrorActionPreference = 'Stop'
-$derivedRoot = if ($env:SODA_DERIVED_ROOT) { $env:SODA_DERIVED_ROOT } else { 'F:\AI项目\SodaTerminal\ZZZ-derived' }
+$derivedRoot = if ($env:SODA_DERIVED_ROOT) { $env:SODA_DERIVED_ROOT } else { (Join-Path $PSScriptRoot '.cache\soda-derived') }
 $selectedTarget = if ($TargetDirectory) { $TargetDirectory }
     elseif ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR }
     else {
@@ -25,13 +25,13 @@ try {
     $env:TEMP = $TemporaryDirectory
     $env:TMP = $TemporaryDirectory
     & (Join-Path $PSScriptRoot 'Prepare-Upstream.ps1') -Offline:$Offline
-    . $RustProfile
+    if ($RustProfile) { . $RustProfile }
     # Reapply scratch after loading a toolchain profile that may set environment defaults.
     $env:TEMP = $TemporaryDirectory
     $env:TMP = $TemporaryDirectory
     # The toolchain profile must not replace the caller's selected artifact location.
     $env:CARGO_TARGET_DIR = $selectedTarget
-    $cargoExecutable = Join-Path $env:CARGO_HOME 'bin\cargo.exe'
+    $cargoExecutable = (Get-Command cargo -ErrorAction Stop).Source
     $cargoMode = @()
     if ($Offline) { $cargoMode = @('--offline') }
     if ($RunTests) {

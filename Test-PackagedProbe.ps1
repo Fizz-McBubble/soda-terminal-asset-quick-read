@@ -1,7 +1,8 @@
 [CmdletBinding()]
-param([string]$EvidenceDirectory)
+param([string]$EvidenceDirectory, [string]$RuntimeDirectory)
 $ErrorActionPreference = 'Stop'
-$executable = Join-Path $PSScriptRoot 'runtime\soda-asset-capture.exe'
+$resolvedRuntime = if ($RuntimeDirectory) { [IO.Path]::GetFullPath($RuntimeDirectory) } else { Join-Path $PSScriptRoot 'runtime' }
+$executable = Join-Path $resolvedRuntime 'soda-asset-capture.exe'
 if ($EvidenceDirectory) {
     $testDirectory = [IO.Path]::GetFullPath($EvidenceDirectory)
 } else {
@@ -47,19 +48,19 @@ Invoke-Probe 'missing_parent_blocks_configuration_only_queries' @('check-cn-conf
 $clientFixture = Join-Path $testDirectory 'synthetic-client'
 New-Item -ItemType Directory -Path $clientFixture | Out-Null
 $resources = Join-Path $clientFixture 'resources.assets'
-[IO.File]::WriteAllText($resources, '{"DispatchSeed":"0123456789ABCDEF","DispatchVersion":"CNPRODWin3.2.0","Ignored":"SYNTHETIC_UNSELECTED_MARKER"}')
+[IO.File]::WriteAllText($resources, '{"DispatchSeed":"0123456789ABCDEF","DispatchVersion":"CNPRODWin3.4.0","Ignored":"SYNTHETIC_UNSELECTED_MARKER"}')
 $fieldReceipt = Join-Path $testDirectory 'client-fields.json'
 Invoke-Probe 'synthetic_client_fields_without_protocol_or_network' @('--assets', (Join-Path $testDirectory 'absent-protocol'), 'inspect-client-dispatch', '--input', $resources, '--out', $fieldReceipt) 0 '"requestsAttempted":0'
 $safeFieldText = [IO.File]::ReadAllText($fieldReceipt)
 if ($safeFieldText.Contains('0123456789ABCDEF') -or $safeFieldText.Contains('SYNTHETIC_UNSELECTED_MARKER')) { throw 'Local field receipt leaked a value.' }
 $localFields = $safeFieldText | ConvertFrom-Json
 if ($localFields.requestSeedSaved -or $localFields.rawFileSaved -or $localFields.liveCaptureStarted -or $localFields.unselectedFieldsExported) { throw 'Local inspection enabled a forbidden output.' }
-[IO.File]::WriteAllText($resources, '{"DispatchSeed":"0123456789ABCDEF","DispatchVersion":"OSPRODWin3.2.0"}')
+[IO.File]::WriteAllText($resources, '{"DispatchSeed":"0123456789ABCDEF","DispatchVersion":"OSPRODWin3.4.0"}')
 $wrongClientReceipt = Join-Path $testDirectory 'wrong-client-version.json'
 Invoke-Probe 'wrong_client_version_stops_before_queries' @('check-cn-config', '--client-resources', $resources, '--out', $wrongClientReceipt) 1 'client_dispatch_version_rejected'
 $wrongClient = Get-Content -LiteralPath $wrongClientReceipt -Raw | ConvertFrom-Json
 if ($wrongClient.public_metadata.requests_attempted -ne 0) { throw 'Wrong client issued a request.' }
-[IO.File]::WriteAllText($resources, '{"DispatchVersion":"CNPRODWin3.2.0","DispatchSeed":"0123456789ABCDEF","DispatchSeed":"0123456789ABCDEF"}')
+[IO.File]::WriteAllText($resources, '{"DispatchVersion":"CNPRODWin3.4.0","DispatchSeed":"0123456789ABCDEF","DispatchSeed":"0123456789ABCDEF"}')
 $duplicateClientReceipt = Join-Path $testDirectory 'duplicate-client-fields.json'
 Invoke-Probe 'ambiguous_client_fields_stop_before_queries' @('check-cn-config', '--client-resources', $resources, '--out', $duplicateClientReceipt) 1 'client_dispatch_fields_missing_or_ambiguous'
 $duplicateClient = Get-Content -LiteralPath $duplicateClientReceipt -Raw | ConvertFrom-Json
@@ -81,7 +82,7 @@ Invoke-Probe 'invalid_direction_rejected' @('replay', '--input', $invalidReplay,
 $alteredProtocol = Join-Path $testDirectory 'altered-protocol'
 New-Item -ItemType Directory -Path $alteredProtocol | Out-Null
 foreach ($file in @('manifest.json', 'datamine.json', 'nap.json')) {
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot ('runtime\assets\' + $file)) -Destination $alteredProtocol
+    Copy-Item -LiteralPath (Join-Path $resolvedRuntime ('assets\' + $file)) -Destination $alteredProtocol
 }
 [IO.File]::AppendAllText((Join-Path $alteredProtocol 'nap.json'), ' ')
 Invoke-Probe 'protocol_drift_rejected' @('--assets', $alteredProtocol, 'inspect') 1 'protocol_hash_mismatch:nap.json'

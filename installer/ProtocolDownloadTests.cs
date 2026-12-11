@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Soda.AssetQuickRead.Setup;
 
@@ -16,7 +17,7 @@ internal static class ProtocolDownloadTests
             if (new FileInfo(archivePath).Length != ProtocolDownload.ArchiveSize)
                 throw new IOException("protocol_download_size_mismatch");
             var archiveBytes = File.ReadAllBytes(archivePath);
-            var manifestPin = new CatalogFile("runtime/assets/manifest.json", 24, "CAEBBE1A8AC8324109521B1477F67F6B10E387FC2B550486DE044027121D1CF8", true);
+            var manifestPin = ProtocolDownload.PinnedFile("manifest.json");
             using var manifest = ProtocolFallbackScope.ExtractAndVerifyEntry(archiveBytes, manifestPin, CancellationToken.None);
             var passed = Run(tempDir, manifest.ToArray(), archiveBytes);
             var report = new
@@ -50,6 +51,22 @@ internal static class ProtocolDownloadTests
         ProtocolDownload.Url(pin); // Tests require the actual pinned bytes, never a relaxed allowlist.
         int passed = 0, requests = 0;
         void Check(bool value, string name) { if (!value) throw new Exception(name); Interlocked.Increment(ref passed); }
+        using var lockedSource = typeof(ProtocolDownloadTests).Assembly.GetManifestResourceStream("protocol-source.json")!;
+        var descriptor = JsonNode.Parse(lockedSource)!.AsObject();
+        var expectedCommit = descriptor["commit"]!.GetValue<string>();
+        descriptor["repository"] = "https://github.com/example/soda-schema";
+        using (var alternate = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(descriptor)))
+        {
+            var origin = ProtocolDownload.ReadOrigin(alternate);
+            Check(origin.Repository == "example/soda-schema" && origin.Commit == expectedCommit &&
+                origin.Files[pin.Path] == (pin.Size, pin.Sha256), "alternate_build_time_source_preserves_asset_pins");
+        }
+        descriptor["repository"] = "https://github.com/example/../other";
+        using (var unsafeOrigin = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(descriptor)))
+        {
+            try { ProtocolDownload.ReadOrigin(unsafeOrigin); throw new Exception("unsafe_protocol_origin_accepted"); }
+            catch (IOException e) when (e.Message == "protocol_source_rejected") { passed++; }
+        }
         var budget = new DownloadBudget(TimeSpan.FromMilliseconds(60), TimeSpan.FromMilliseconds(60), TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(1));
         HttpClient Client(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) => new(new Fake(respond));
         HttpResponseMessage Good() => new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
@@ -69,7 +86,7 @@ internal static class ProtocolDownloadTests
             requests++;
             if (requests == 1) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
             Check(request.Headers.Accept.ToString() == "application/vnd.github.raw+json", "official_contents_accept");
-            Check(request.RequestUri!.Query == "?ref=444d2ccf3bae448d6a205e5d35107e85d462875a", "fixed_commit");
+            Check(request.RequestUri!.Query == "?ref=" + expectedCommit, "fixed_commit");
             return Task.FromResult(Good());
         }, status: (source, code) => seen.Add(source + ":" + code)))
             Check(stream.Length == bytes.Length && requests == 2, "bounded_fallback_success");
@@ -183,10 +200,8 @@ internal static class ProtocolDownloadTests
                   archiveSeen.Contains("github_archive:verified"), "archive_source_stage_codes");
 
             // 2. Cache reuse across 3 protocol files in shared scope: archive downloaded at most once
-            var manifestPin = new CatalogFile("runtime/assets/manifest.json", 24, "38006E92317CF8EBA3E578D58E5B0FC9AECFEC117D20DC375AA9BED2B073302E", true);
-            var dataminePin = new CatalogFile("runtime/assets/datamine.json", 1491, "9702AB5EE0CB44A18D8D3BE9AE2C5934DEB4883989ADA292A3BBD44654EFB449", true);
-            var napPin = new CatalogFile("runtime/assets/nap.json", 1943626, "2DFB176209CECEAB5AB53701F12FA3050AD70140004118B7A80AC32A01DF982D", true);
-            var protocolPins = new[] { manifestPin, dataminePin, napPin };
+            var protocolPins = new[] { "manifest.json", "datamine.json", "nap.json" }
+                .Select(ProtocolDownload.PinnedFile).ToArray();
 
             using (var sharedScope = new ProtocolFallbackScope())
             {

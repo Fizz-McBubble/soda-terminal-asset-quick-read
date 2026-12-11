@@ -19,7 +19,7 @@ internal sealed partial class InstallForm
     private void InitializeInterface()
     {
         SuspendLayout();
-        Text = "Soda Terminal · 资产快读"; ClientSize = new Size(520, 348);
+        Text = NativeUi.Text("Soda Terminal · 资产快读", "Soda Terminal · Asset Quick Read"); ClientSize = new Size(520, 348);
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen; BackColor = Color.White;
         Font = new Font("Microsoft YaHei UI", 9f); Padding = new Padding(32);
@@ -34,27 +34,27 @@ internal sealed partial class InstallForm
         using var iconStream = typeof(InstallForm).Assembly.GetManifestResourceStream("soda-brand-icon.ico");
         if (iconStream is not null) Icon = new Icon(iconStream);
         card.Controls.Add(new Label { Location = new Point(58, 0), Size = new Size(398, 30),
-            Text = "资产快读", Font = new Font("Microsoft YaHei UI", 17f, FontStyle.Bold), ForeColor = Color.FromArgb(34, 30, 43) });
+            Text = NativeUi.Text("资产快读", "Asset Quick Read"), Font = new Font("Microsoft YaHei UI", 17f, FontStyle.Bold), ForeColor = Color.FromArgb(34, 30, 43) });
         card.Controls.Add(new Label { Location = new Point(59, 32), Size = new Size(395, 22),
-            Text = "安装版本 " + InstallEngine.Version, ForeColor = Color.FromArgb(108, 101, 120), Name = "version" });
-        text.Location = new Point(0, 82); text.Size = new Size(454, 36);
+            Text = NativeUi.Text("安装版本 ", "Setup version ") + InstallEngine.Version, ForeColor = Color.FromArgb(108, 101, 120), Name = "version" });
+        text.Location = new Point(0, 82); text.Size = new Size(454, NativeUi.IsEnglish ? 46 : 36);
         text.Font = new Font("Microsoft YaHei UI", 10.5f); text.ForeColor = Color.FromArgb(55, 48, 67);
-        text.Text = "安装后，返回网页连接即可读取。"; text.AccessibleRole = AccessibleRole.StaticText;
+        text.Text = NativeUi.Text("安装后，返回网页连接即可读取。", "After setup, return to the website to connect Asset Quick Read."); text.AccessibleRole = AccessibleRole.StaticText;
         progress.Location = new Point(0, 130); progress.Size = new Size(456, 6);
-        progress.Visible = false; progress.AccessibleName = "安装进度";
+        progress.Visible = false; progress.AccessibleName = NativeUi.Text("安装进度", "Installation progress");
         details.Location = new Point(0, 150); details.Size = new Size(456, 88);
         details.ForeColor = Color.FromArgb(108, 101, 120); details.BackColor = Color.White;
         details.BorderStyle = BorderStyle.None; details.ReadOnly = true;
-        details.Multiline = true; details.ScrollBars = ScrollBars.None; details.TabIndex = 3;
+        details.Multiline = true; details.ScrollBars = NativeUi.IsEnglish ? ScrollBars.Vertical : ScrollBars.None; details.TabIndex = 3;
         details.TabStop = false;
-        details.AccessibleName = "安装详情";
-        UpdateDetails("安装到当前用户目录，并添加开始菜单入口。安装后保留当前与上一版本以供回退，自动清理更早的已验证程序文件。\r\n开始读取需在网页确认并允许管理员权限。");
+        details.AccessibleName = NativeUi.Text("安装详情", "Installation details");
+        UpdateDetails(NativeUi.Text("安装到当前用户目录，并添加开始菜单入口。安装后保留当前与上一版本以供回退，自动清理更早的已验证程序文件。\r\n开始读取需在网页确认并允许管理员权限。", "Setup installs for your Windows user and adds a Start menu shortcut. It keeps the current and previous versions for rollback and removes verified files from older versions.\r\nTo start a read, confirm on the website and allow administrator access."));
         card.Controls.AddRange([text, progress, details]); Controls.Add(card);
-        StyleButton(action, "开始安装", true); action.TabIndex = 0;
-        StyleButton(cancel, "关闭", false); cancel.TabIndex = 1;
-        StyleButton(uninstall, "卸载", false); uninstall.TabIndex = 4; uninstall.Visible = false;
+        StyleButton(action, NativeUi.Text("开始安装", "Install"), true); action.TabIndex = 0;
+        StyleButton(cancel, NativeUi.Text("关闭", "Close"), false); cancel.TabIndex = 1;
+        StyleButton(uninstall, NativeUi.Text("卸载", "Uninstall"), false); uninstall.TabIndex = 4; uninstall.Visible = false;
         uninstall.Click += async (_, _) => await UninstallAsync();
-        StyleButton(feedback, "反馈安装问题", false); feedback.TabIndex = 2; feedback.Visible = false;
+        StyleButton(feedback, NativeUi.Text("反馈安装问题", "Report issue"), false); feedback.TabIndex = 2; feedback.Visible = false;
         feedback.Click += (_, _) => OnFeedbackClicked();
         Controls.AddRange([action, cancel, uninstall, feedback]); AcceptButton = action; CancelButton = cancel;
         AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi;
@@ -86,11 +86,11 @@ internal sealed partial class InstallForm
     internal void SetInstalledVersion(string? current, bool installationTraces = false)
     {
         if (current is null && !installationTraces) return;
-        if (current is not null) card.Controls["version"]!.Text = "当前 " + current + "  →  安装 " + InstallEngine.Version;
+        if (current is not null) card.Controls["version"]!.Text = NativeUi.Text("当前 ", "Current ") + current + NativeUi.Text("  →  安装 ", "  →  Setup ") + InstallEngine.Version;
         var upgrade = current is not null && current != InstallEngine.Version;
-        action.Text = upgrade ? "升级安装" : "修复安装";
+        action.Text = upgrade ? NativeUi.Text("升级安装", "Upgrade") : NativeUi.Text("修复安装", "Repair setup");
         uninstall.Visible = true;
-        text.Text = upgrade ? "已有资产快读，可以升级到新版本。" : "已检测到资产快读，可以修复安装。";
+        text.Text = upgrade ? NativeUi.Text("已有资产快读，可以升级到新版本。", "A newer version of Asset Quick Read can be installed.") : NativeUi.Text("已检测到资产快读，可以修复安装。", "Asset Quick Read is installed and can be repaired.");
     }
     private async Task UninstallAsync()
     {
@@ -98,7 +98,7 @@ internal sealed partial class InstallForm
         if (testOperations is null && MessageBox.Show(AssetUninstall.Confirmation, AssetUninstall.ConfirmationTitle,
             MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         running = new CancellationTokenSource(); action.Enabled = cancel.Enabled = uninstall.Enabled = false;
-        text.Text = "正在卸载资产快读…"; progress.Visible = true; progress.Indeterminate = true;
+        text.Text = NativeUi.Text("正在卸载资产快读…", "Uninstalling Asset Quick Read…"); progress.Visible = true; progress.Indeterminate = true;
         var diagnostics = activeDiagnostics ??= new InstallerDiagnostics(Path.Combine(testOperations?.Root ?? InstallEngine.DefaultRoot, "installer-diagnostics"));
         diagnostics.Record("uninstall");
         try
@@ -110,13 +110,13 @@ internal sealed partial class InstallForm
             var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stub));
             await Task.Run(() => AssetUninstall.Remove(InstallEngine.DefaultRoot, InstallEngine.ReadCatalog(), new UserRegistration(), new RegistryUninstallStore(), hash, running.Token));
             }
-            text.Text = "已卸载，读取结果和账户数据已保留。";
-            UpdateDetails("已核实的程序与入口已移除。共享驱动、读取结果、账户数据和未知文件保留，可重新安装。");
+            text.Text = NativeUi.Text("已卸载，读取结果和账户数据已保留。", "Uninstalled. Read results and account data were kept.");
+            UpdateDetails(NativeUi.Text("已核实的程序与入口已移除。共享驱动、读取结果、账户数据和未知文件保留，可重新安装。", "Setup removed verified program files and shortcuts. The shared driver, read results, account data and unrecognized files were kept. You can reinstall."));
             installed = null; serviceStarted = true; serviceStarting = false; pendingOldBridge = null;
-            uninstall.Visible = false; action.Text = "完成";
+            uninstall.Visible = false; action.Text = NativeUi.Text("完成", "Done");
             feedback.Visible = false; lastFeedbackReport = null; lastFeedbackUrl = null;
             cancel.Visible = false;
-            card.Controls["version"]!.Text = "资产快读已卸载";
+            card.Controls["version"]!.Text = NativeUi.Text("资产快读已卸载", "Asset Quick Read was uninstalled");
             progress.Value = 100;
         }
         catch (Exception error)
@@ -129,7 +129,7 @@ internal sealed partial class InstallForm
     internal void ShowUninstallError(string code, InstallerDiagnostics? diagnostics = null)
     {
         text.Text = InstallerDiagnostics.UninstallMessage(code);
-        UpdateDetails(InstallerDiagnostics.UninstallRecovery(code) + "\r\n诊断代码：" + code + "\r\n可点击“反馈安装问题”提交有限诊断。");
+        UpdateDetails(InstallerDiagnostics.UninstallRecovery(code) + NativeUi.Text("\r\n诊断代码：", "\r\nDiagnostic code: ") + code + NativeUi.Text("\r\n可点击“反馈安装问题”提交有限诊断。", "\r\nSelect Report issue to review and send the limited diagnostic report."));
         progress.Visible = false;
         lastFeedbackReport = diagnostics?.BuildSafeReport(code) ?? InstallerFeedback.CreateSafeReport("uninstall", code, 0, []);
         lastFeedbackUrl = InstallerFeedback.BuildLaunchUrl(lastFeedbackReport); feedback.Visible = true;
@@ -141,9 +141,9 @@ internal sealed partial class InstallForm
         text.Text = InstallerDiagnostics.Message(code, lastFeedbackReport.Failure);
         var recovery = InstallerDiagnostics.RecoveryAction(code);
         UpdateDetails(recovery.Length == 0
-            ? "诊断代码：" + code + "\r\n安装详情已保存在本机。\r\n可点击“反馈安装问题”提交有限诊断。\r\n已有版本、读取结果和账户已保留。"
-            : recovery + "\r\n诊断代码：" + code + "\r\n请点“反馈安装问题”。原文件与读取结果保留。");
-        progress.Visible = false; action.Text = "重试";
+            ? NativeUi.Text("诊断代码：", "Diagnostic code: ") + code + NativeUi.Text("\r\n可点击“反馈安装问题”发送诊断。", "\r\nSelect Report issue to review and send the diagnostic report.")
+            : recovery + NativeUi.Text("\r\n诊断代码：", "\r\nDiagnostic code: ") + code);
+        progress.Visible = false; action.Text = NativeUi.Text("重试", "Retry");
         lastFeedbackUrl = InstallerFeedback.BuildLaunchUrl(lastFeedbackReport);
         feedback.Visible = true;
     }
@@ -171,23 +171,21 @@ internal sealed partial class InstallForm
 
         if (launched)
         {
-            UpdateDetails("已在浏览器中打开反馈页面。\r\n若浏览器未打开，可重试或访问官网。\r\n已有版本、读取结果和账户已保留。");
+            UpdateDetails(NativeUi.Text("已请求打开反馈页面。", "The feedback page was sent to your browser."));
             return;
         }
 
-        // Browser launch fallback: copy safe report to clipboard
-        var safeJson = InstallerFeedback.SerializeReport(lastFeedbackReport);
         var copied = false;
         try
         {
             if (testOperations?.SetClipboard is not null)
             {
-                testOperations.SetClipboard(safeJson);
+                testOperations.SetClipboard(lastFeedbackUrl);
                 copied = true;
             }
-            else
+            else if (testOperations is null)
             {
-                copied = InstallerFeedback.TrySetClipboard(safeJson);
+                copied = InstallerFeedback.TrySetClipboard(lastFeedbackUrl);
             }
         }
         catch
@@ -195,14 +193,9 @@ internal sealed partial class InstallForm
             copied = false;
         }
 
-        if (copied)
-        {
-            UpdateDetails("未能打开浏览器，已将故障报告复制到剪贴板，请访问官网反馈。\r\n已有版本、读取结果和账户已保留。");
-        }
-        else
-        {
-            UpdateDetails("未能打开浏览器与剪贴板，请稍后重试。\r\n已有版本、读取结果和账户已保留。");
-        }
+        UpdateDetails(copied
+            ? NativeUi.Text("反馈页未能打开。已复制反馈链接，可粘贴到浏览器打开。诊断尚未发送。", "The feedback page could not open. Paste the copied link into your browser. The report has not been sent.")
+            : NativeUi.Text("反馈页未能打开，反馈链接也未能复制。请启动浏览器后重试。", "The feedback page and clipboard are unavailable. Open your browser and try again."));
     }
 
     // Internal fixture does not run install, protocol, browser or service actions.
@@ -211,37 +204,135 @@ internal sealed partial class InstallForm
         switch (state)
         {
             case "initial": feedback.Visible = false; lastFeedbackReport = null; lastFeedbackUrl = null; break;
-            case "preparing": text.Text = "正在准备组件…"; progress.Visible = true; progress.Indeterminate = true; action.Visible = false; cancel.Text = "取消"; feedback.Visible = false; lastFeedbackReport = null; lastFeedbackUrl = null; break;
-            case "progress": text.Text = "正在安装资产快读…"; progress.Visible = true; progress.Value = 47; action.Visible = false; cancel.Text = "取消"; feedback.Visible = false; lastFeedbackReport = null; lastFeedbackUrl = null; break;
-            case "starting": text.Text = "安装完成，正在启动连接服务…"; progress.Visible = true; progress.Value = 100; action.Visible = false; cancel.Text = "关闭"; cancel.Enabled = false; feedback.Visible = false; lastFeedbackReport = null; lastFeedbackUrl = null; break;
+            case "preparing": text.Text = NativeUi.Text("正在准备组件…", "Preparing components…"); progress.Visible = true; progress.Indeterminate = true; action.Visible = false; cancel.Text = NativeUi.Text("取消", "Cancel"); feedback.Visible = false; lastFeedbackReport = null; lastFeedbackUrl = null; break;
+            case "progress": text.Text = NativeUi.Text("正在安装资产快读…", "Installing Asset Quick Read…"); progress.Visible = true; progress.Value = 47; action.Visible = false; cancel.Text = NativeUi.Text("取消", "Cancel"); feedback.Visible = false; lastFeedbackReport = null; lastFeedbackUrl = null; break;
+            case "starting": text.Text = NativeUi.Text("安装完成，正在启动连接服务…", "Setup complete. Starting the connection service…"); progress.Visible = true; progress.Value = 100; action.Visible = false; cancel.Text = NativeUi.Text("关闭", "Close"); cancel.Enabled = false; feedback.Visible = false; lastFeedbackReport = null; lastFeedbackUrl = null; break;
             case "completion":
-            case "started": text.Text = "安装完成，请返回网页连接。"; progress.Visible = true; progress.Value = 100; action.Text = "完成"; feedback.Visible = false; lastFeedbackReport = null; lastFeedbackUrl = null;
-                UpdateDetails("资产快读连接服务已启动。开始读取仍需在网页确认并允许管理员权限。\r\n读取结果和账户数据已保留。"); break;
-            case "start-error": text.Text = "安装完成，连接服务未启动，请重试启动。"; progress.Visible = true; progress.Value = 100; action.Text = "重试启动"; feedback.Visible = false; lastFeedbackReport = null; lastFeedbackUrl = null;
-                UpdateDetails("连接服务启动失败。请关闭已有资产快读后重试启动。\r\n读取结果和账户数据已保留，无需重新安装。"); break;
-            case "cancelled": text.Text = "安装已取消，可以重新安装。"; action.Text = "重新安装"; feedback.Visible = false; lastFeedbackReport = null; lastFeedbackUrl = null; break;
+            case "started": text.Text = NativeUi.Text("安装完成，请返回网页连接。", "Setup complete. Return to the website to connect."); progress.Visible = true; progress.Value = 100; action.Text = NativeUi.Text("完成", "Done"); feedback.Visible = false; lastFeedbackReport = null; lastFeedbackUrl = null;
+                UpdateDetails(NativeUi.Text("资产快读连接服务已启动。开始读取仍需在网页确认并允许管理员权限。\r\n读取结果和账户数据已保留。", "The connection service is running. Confirm on the website and allow administrator access to start a read.\r\nRead results and account data were kept.")); break;
+            case "start-error": text.Text = NativeUi.Text("安装完成，连接服务未启动，请重试启动。", "Setup complete. The connection service did not start. Try starting it again."); progress.Visible = true; progress.Value = 100; action.Text = NativeUi.Text("重试启动", "Retry start"); feedback.Visible = false; lastFeedbackReport = null; lastFeedbackUrl = null;
+                UpdateDetails(NativeUi.Text("连接服务启动失败。请关闭已有资产快读后重试启动。\r\n读取结果和账户数据已保留，无需重新安装。", "The connection service did not start. Close the existing Asset Quick Read and try starting it again.\r\nRead results and account data were kept. Reinstalling is unnecessary.")); break;
+            case "cancelled": text.Text = NativeUi.Text("安装已取消，可以重新安装。", "Setup was cancelled. You can install again."); action.Text = NativeUi.Text("重新安装", "Install again"); feedback.Visible = false; lastFeedbackReport = null; lastFeedbackUrl = null; break;
             case "error": ShowInstallError("synthetic_download_failure"); break;
             default: throw new InvalidOperationException("test_preview_state_invalid");
         }
     }
+    protected override void WndProc(ref Message m)
+    {
+        base.WndProc(ref m);
+        // Top-level settings and size messages also cover preference changes and minimization.
+        if (m.Msg is 0x001A or 0x0005) progress?.RefreshMotionPreference();
+    }
+
     private sealed class SodaProgressBar : ProgressBar
     {
-        private readonly System.Windows.Forms.Timer animation = new() { Interval = 40 };
-        private int offset;
-        private bool indeterminate;
-        public bool Indeterminate { set { indeterminate = value; animation.Enabled = value; Invalidate(); } }
-        internal SodaProgressBar()
+        private readonly System.Windows.Forms.Timer _animation = new() { Interval = 40 };
+        private int _offset;
+        private bool _indeterminate;
+        private bool _animationsEnabled;
+        private bool _animationDisposed;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+        private static extern bool ReadSystemParameter(uint action, uint parameter, out int value, uint flags);
+
+        public bool Indeterminate
+        {
+            get => _indeterminate;
+            set { _indeterminate = value; UpdateAnimation(); Invalidate(); }
+        }
+
+        public SodaProgressBar()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
-            animation.Tick += (_, _) => { offset = (offset + 7) % Math.Max(1, Width + Width / 3); Invalidate(); };
+            _animation.Tick += (_, _) =>
+            {
+                _offset = (_offset + 7) % Math.Max(1, Width + Width / 3);
+                Invalidate();
+            };
         }
+
+        internal void RefreshMotionPreference()
+        {
+            if (_animationDisposed) return;
+            // SPI_GETCLIENTAREAANIMATION reads the accessibility animation preference.
+            _animationsEnabled = ReadSystemParameter(0x1042, 0, out var enabled, 0)
+                && enabled != 0 && SystemInformation.UIEffectsEnabled;
+            if (!_animationsEnabled) _offset = 0;
+            UpdateAnimation();
+            Invalidate();
+        }
+
+        private void UpdateAnimation()
+        {
+            if (_animationDisposed) return;
+            _animation.Enabled = _indeterminate && _animationsEnabled
+                && Visible && IsHandleCreated && !IsDisposed && !Disposing
+                && FindForm()?.WindowState != FormWindowState.Minimized;
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            RefreshMotionPreference();
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            UpdateAnimation();
+        }
+
+        protected override void OnHandleDestroyed(EventArgs e)
+        {
+            if (!_animationDisposed) _animation.Stop();
+            base.OnHandleDestroyed(e);
+        }
+
+        protected override AccessibleObject CreateAccessibilityInstance() => new ProgressStateAccessibleObject(this);
+
+        // The native range provider only sees Value, which can belong to the previous phase.
+        // Expose the same state as the custom painted control instead of a stale percentage.
+        private sealed class ProgressStateAccessibleObject : ControlAccessibleObject
+        {
+            private readonly SodaProgressBar _owner;
+            public ProgressStateAccessibleObject(SodaProgressBar owner) : base(owner) { _owner = owner; }
+            public override AccessibleRole Role => AccessibleRole.ProgressBar;
+            public override string? Value
+            {
+                get => _owner._indeterminate ? NativeUi.Text("正在处理", "Working") : $"{_owner.Value}%";
+                set => throw new InvalidOperationException("Progress is read-only.");
+            }
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
-            e.Graphics.Clear(Color.FromArgb(239, 235, 247)); using var fill = new SolidBrush(Purple);
-            if (indeterminate) e.Graphics.FillRectangle(fill, offset - Width / 3, 0, Width / 3, Height);
+            e.Graphics.Clear(Color.FromArgb(239, 235, 247));
+            using var fill = new SolidBrush(Purple);
+            if (_indeterminate)
+            {
+                // A stationary busy segment has no percentage or completion meaning.
+                var left = _animationsEnabled ? _offset - Width / 3 : Width / 3;
+                e.Graphics.FillRectangle(fill, left, 0, Width / 3, Height);
+            }
             else e.Graphics.FillRectangle(fill, 0, 0, Width * Value / Math.Max(1, Maximum), Height);
         }
-        protected override void Dispose(bool disposing) { if (disposing) animation.Dispose(); base.Dispose(disposing); }
-        protected override void WndProc(ref Message m) { base.WndProc(ref m); if (m.Msg == 0x402) Invalidate(); }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && !_animationDisposed)
+            {
+                _animation.Stop();
+                _animation.Dispose();
+                _animationDisposed = true;
+            }
+            base.Dispose(disposing);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == 0x402) Invalidate();
+        }
     }
 }

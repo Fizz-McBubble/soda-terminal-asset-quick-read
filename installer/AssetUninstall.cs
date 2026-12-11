@@ -55,7 +55,7 @@ internal static class AssetUninstall
             catch (ArgumentException) { }
             Remove(root, InstallEngine.ReadCatalog(), new UserRegistration(), new RegistryUninstallStore(),
                 InstallEngine.Digest(Environment.ProcessPath!));
-            MessageBox.Show("已卸载，读取结果和账户数据已保留。", "卸载完成"); return 0;
+            MessageBox.Show(NativeUi.Text("已卸载，读取结果和账户数据已保留。", "Uninstalled. Read results and account data were kept."), NativeUi.Text("卸载完成", "Uninstall complete")); return 0;
         }
         catch (Exception error)
         {
@@ -63,12 +63,12 @@ internal static class AssetUninstall
             var diagnostics = new InstallerDiagnostics(Path.Combine(root, "installer-diagnostics"));
             diagnostics.Record("uninstall", code);
             diagnostics.CaptureFailure(error);
-            MessageBox.Show(InstallerDiagnostics.UninstallMessage(code) + "\n" + InstallerDiagnostics.UninstallRecovery(code) + "\n诊断代码：" + code,
-                "卸载未完成", MessageBoxButtons.OK, MessageBoxIcon.Error); return 1;
+            MessageBox.Show(InstallerDiagnostics.UninstallMessage(code) + "\n" + InstallerDiagnostics.UninstallRecovery(code) + NativeUi.Text("\n诊断代码：", "\nDiagnostic code: ") + code,
+                NativeUi.Text("卸载未完成", "Uninstall could not finish"), MessageBoxButtons.OK, MessageBoxIcon.Error); return 1;
         }
     }
-    internal const string ConfirmationTitle = "卸载资产快读";
-    internal const string Confirmation = "卸载资产快读？\n请先完成或取消读取，卸载将关闭资产快读连接服务。\n共享驱动不会被停止或删除；读取结果和账户数据会保留。";
+    internal static string ConfirmationTitle => NativeUi.Text("卸载资产快读", "Uninstall Asset Quick Read");
+    internal static string Confirmation => NativeUi.Text("卸载资产快读？\n请先完成或取消读取，卸载将关闭资产快读连接服务。\n共享驱动不会被停止或删除；读取结果和账户数据会保留。", "Uninstall Asset Quick Read?\nFinish or cancel the read first. Uninstalling stops the Asset Quick Read connection service.\nThe shared driver, read results and account data will be kept.");
     internal static string FailureCode(Exception error) => error is IOException io && io.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021)
         ? "uninstaller_files_in_use" : InstallerDiagnostics.Code(error);
     internal static void Remove(string root, Catalog catalog, UserRegistration protocol, IUninstallStore store, string stubHash, CancellationToken cancellation = default)
@@ -115,6 +115,7 @@ internal static class AssetUninstall
         "1.1.7" => Published117Catalog(),
         "1.1.8" => Published118Catalog(),
         "1.1.9" => Published119Catalog(),
+        "1.2.0" or "1.2.1" or "1.2.2" or "1.2.3" or "1.2.4" => Published12Catalog(version),
         _ => throw new IOException("uninstaller_version_unsupported")
     };
 
@@ -175,6 +176,12 @@ internal static class AssetUninstall
     private static Catalog Published119Catalog()
     {
         using var stream = typeof(AssetUninstall).Assembly.GetManifestResourceStream("published-1.1.9-catalog.json")!;
+        return System.Text.Json.JsonSerializer.Deserialize<Catalog>(stream, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+    }
+
+    private static Catalog Published12Catalog(string version)
+    {
+        using var stream = typeof(AssetUninstall).Assembly.GetManifestResourceStream($"published-{version}-catalog.json")!;
         return System.Text.Json.JsonSerializer.Deserialize<Catalog>(stream, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
     }
 

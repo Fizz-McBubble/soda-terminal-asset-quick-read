@@ -179,7 +179,9 @@ internal static class InstallerFeedback
     internal static string BuildLaunchUrl(InstallerFeedbackReport report)
     {
         var json = SerializeReport(report);
-        return FeedbackHost + Uri.EscapeDataString(json);
+        // The query selects the page language. The diagnostic stays in the URL fragment.
+        var page = NativeUi.IsEnglish ? FeedbackHost.Insert(FeedbackHost.Length - 1, "?lang=en") : FeedbackHost;
+        return page + Uri.EscapeDataString(json);
     }
 
     internal static bool TryLaunchBrowser(string url)

@@ -96,6 +96,56 @@ internal static class InstallerFeedbackTests
         var unescaped = Uri.UnescapeDataString(fragment);
         Check(unescaped == json, "unescaped_json_matches");
 
+        var previousLocale = Environment.GetEnvironmentVariable("SODA_NATIVE_UI_LANGUAGE");
+        try
+        {
+            var forwarded = NativeUi.Configure(["--lang", "en", "--feedback-self-test", evidencePath]);
+            var englishUrl = new Uri(InstallerFeedback.BuildLaunchUrl(report));
+            Check(forwarded.SequenceEqual(new[] { "--feedback-self-test", evidencePath }) && englishUrl.Query == "?lang=en", "english_feedback_uses_web_locale");
+            Check(Uri.UnescapeDataString(englishUrl.Fragment[1..]) == json, "english_feedback_keeps_exact_json");
+            Check(AssetUninstall.ConfirmationTitle == "Uninstall Asset Quick Read" &&
+                InstallerDiagnostics.UninstallMessage("uninstaller_files_in_use").StartsWith("Program files are still in use.", StringComparison.Ordinal),
+                "english_uninstall_and_diagnostic");
+            string? copiedEnglish = null;
+            var englishRoot = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(evidencePath))!, "asset-english-fixture");
+            var englishOperations = new FormOperations(
+                Root: englishRoot,
+                Install: (_, _) => Task.FromException<string>(new IOException("protocol_download_timeout")),
+                Dispatch: _ => Task.CompletedTask,
+                Uninstall: () => Task.CompletedTask,
+                LaunchBrowser: _ => throw new IOException("synthetic_browser_failure"),
+                SetClipboard: url => { copiedEnglish = url; });
+            using var englishForm = new InstallForm(preview: true, testOperations: englishOperations);
+            englishForm.ShowInTaskbar = false; englishForm.StartPosition = FormStartPosition.Manual;
+            englishForm.Location = new Point(-32000, -32000); englishForm.Opacity = 0; englishForm.Show();
+            Check(englishForm.Text == "Soda Terminal · Asset Quick Read" &&
+                englishForm.Controls.OfType<Button>().Any(button => button.Text == "Install"), "native_english_asset_setup_controls");
+            void CaptureEnglish(string state)
+            {
+                using var bitmap = new Bitmap(englishForm.Width, englishForm.Height);
+                englishForm.DrawToBitmap(bitmap, new Rectangle(Point.Empty, englishForm.Size));
+                bitmap.Save(evidencePath + ".asset-en-" + state + ".png");
+            }
+            CaptureEnglish("setup");
+            englishForm.ShowInstallError("protocol_download_timeout");
+            CaptureEnglish("error");
+            var englishFeedback = englishForm.Controls.OfType<Button>().Single(button => button.Text == "Report issue");
+            Check(TextRenderer.MeasureText(englishFeedback.Text, englishFeedback.Font).Width < englishFeedback.Width,
+                "english_feedback_caption_fits");
+            englishFeedback.PerformClick();
+            Check(copiedEnglish is not null && new Uri(copiedEnglish).Query == "?lang=en", "english_native_feedback_button_copies_locale_link");
+            englishForm.SetInstalledVersion(InstallEngine.Version, installationTraces: true);
+            englishForm.Controls.OfType<Button>().Single(button => button.Text == "Uninstall").PerformClick();
+            Application.DoEvents();
+            Check(englishForm.Controls.OfType<Button>().Any(button => button.Text == "Done"), "english_native_uninstall_completion_controls");
+            CaptureEnglish("uninstall");
+        }
+        finally
+        {
+            NativeUi.Configure(["--lang", "zh-CN"]);
+            Environment.SetEnvironmentVariable("SODA_NATIVE_UI_LANGUAGE", previousLocale);
+        }
+
         // Test 5: In-memory diagnostics report generation
         var tempDiagnosticsDir = Path.Combine(Path.GetTempPath(), "SodaTestDiagnostics-" + Guid.NewGuid().ToString("N"));
         try
@@ -189,7 +239,10 @@ internal static class InstallerFeedbackTests
             fallbackBtn.PerformClick();
 
             Check(copiedClipboard != null, "clipboard_copied_on_browser_failure");
-            Check(copiedClipboard!.Contains("\"tool\":\"asset_quick_read_installer\""), "clipboard_content_is_safe_report");
+            var copiedUrl = new Uri(copiedClipboard!);
+            Check(copiedUrl.Scheme == "https" && copiedUrl.Host == "sodaterminal.com" && copiedUrl.AbsolutePath == "/installer-feedback", "clipboard_is_usable_feedback_url");
+            using var copiedReport = JsonDocument.Parse(Uri.UnescapeDataString(copiedUrl.Fragment[1..]));
+            Check(copiedReport.RootElement.GetProperty("tool").GetString() == "asset_quick_read_installer", "clipboard_content_is_safe_report");
             fallbackForm.Close();
             interactiveForm.Close();
         }

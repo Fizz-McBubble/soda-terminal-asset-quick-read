@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$BridgeOutputDirectory, [Parameter(Mandatory)][string]$OutputDirectory, [string]$NsisPath, [string]$DotNetPath='E:\DevTools\DotNet\8.0.423\dotnet.exe', [switch]$RunTests, [string]$TemporaryDirectory, [string]$RuntimeDirectory, [string]$ReusePublishedPayloadDirectory)
+param([Parameter(Mandatory)][string]$BridgeOutputDirectory, [Parameter(Mandatory)][string]$OutputDirectory, [string]$NsisPath, [string]$DotNetPath=(Get-Command dotnet -ErrorAction Stop).Source, [switch]$RunTests, [string]$TemporaryDirectory, [string]$RuntimeDirectory, [string]$ReusePublishedPayloadDirectory)
 $ErrorActionPreference='Stop'
 function Test-LockedRustNotice([string]$LockPath, [string]$NoticePath) {
     if (-not (Test-Path -LiteralPath $NoticePath)) { return $false }
@@ -17,10 +17,10 @@ function Test-LockedRustNotice([string]$LockPath, [string]$NoticePath) {
     }
     return $expected -cin $identities
 }
-$derivedRoot = if ($env:SODA_DERIVED_ROOT) { $env:SODA_DERIVED_ROOT } else { 'F:\AI项目\SodaTerminal\ZZZ-derived' }
+$derivedRoot = if ($env:SODA_DERIVED_ROOT) { $env:SODA_DERIVED_ROOT } else { (Join-Path $PSScriptRoot '.cache\soda-derived') }
 if (-not $TemporaryDirectory) { $TemporaryDirectory = if ($env:SODA_BUILD_TEMP_DIRECTORY) { $env:SODA_BUILD_TEMP_DIRECTORY } else { Join-Path $derivedRoot 'temp\asset-quick-read-installer' } }
 $buildEnvironmentBefore = @{}
-foreach ($name in @('TEMP', 'TMP', 'DOTNET_CLI_HOME', 'DOTNET_ROOT', 'NUGET_PACKAGES', 'DOTNET_CLI_TELEMETRY_OPTOUT', 'DOTNET_SKIP_FIRST_TIME_EXPERIENCE')) { $buildEnvironmentBefore[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
+foreach ($name in @('TEMP', 'TMP', 'DOTNET_CLI_HOME', 'DOTNET_ROOT', 'NUGET_PACKAGES', 'DOTNET_CLI_TELEMETRY_OPTOUT', 'DOTNET_SKIP_FIRST_TIME_EXPERIENCE', 'SODA_ASSET_QUICK_READ_PACKAGE_FIXTURE')) { $buildEnvironmentBefore[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 try {
 New-Item -ItemType Directory -Path $TemporaryDirectory -Force | Out-Null
 $env:TEMP = $TemporaryDirectory
@@ -31,13 +31,13 @@ if(Test-Path -LiteralPath $output){throw 'Output must be new; existing evidence 
 $pin=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'installer/nsis-toolchain.json') -Raw | ConvertFrom-Json
 if($NsisPath -and (Get-FileHash -LiteralPath $NsisPath).Hash.ToLowerInvariant() -cne $pin.compilerSha256){throw 'Pinned NSIS compiler mismatch.'}
 $sdk=Split-Path -Parent $DotNetPath
-$env:DOTNET_ROOT=$sdk; $env:NUGET_PACKAGES=Join-Path $sdk '_cache/nuget-packages'; $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'; $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1'
+$env:DOTNET_ROOT=$sdk; $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'; $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1'
 New-Item -ItemType Directory -Path $output | Out-Null
 if ($ReusePublishedPayloadDirectory) {
     # Reuse immutable reviewed payload bytes; only the installer changes.
     $oldCatalogPath=Join-Path $ReusePublishedPayloadDirectory 'catalog.json'
     $oldCatalog=Get-Content -LiteralPath $oldCatalogPath -Raw | ConvertFrom-Json
-    if ($oldCatalog.version -cnotin @('1.0.3','1.0.8','1.1.4','1.1.7')) { throw 'Published payload version unsupported.' }
+    if ($oldCatalog.version -cnotin @('1.0.3','1.0.8','1.1.4','1.1.7','1.2.4')) { throw 'Published payload version unsupported.' }
     $publishedCatalog=Join-Path $PSScriptRoot ('installer/published-'+$oldCatalog.version+'-catalog.json')
     # Git may store LF while a Windows build emitted CRLF. Permit only that
     # representation change; every catalog field and the archive SHA remain pinned.
@@ -47,7 +47,7 @@ if ($ReusePublishedPayloadDirectory) {
     $archive=Join-Path $ReusePublishedPayloadDirectory 'setup/payload/asset-quick-read.zip'
     if((Get-FileHash -LiteralPath $archive).Hash -cne $oldCatalog.archiveSha256){throw 'Published payload archive mismatch.'}
     $catalogFiles=$oldCatalog.files
-    $packagedBridgeVersion=switch ($oldCatalog.version) { '1.1.7' {'1.0.11'} '1.1.4' {'1.0.10'} '1.0.8' {'1.0.4'} default {'1.0.3'} } # Identity is locked by the complete published catalog.
+    $packagedBridgeVersion=switch ($oldCatalog.version) { '1.2.4' {'1.1.2'} '1.1.7' {'1.0.11'} '1.1.4' {'1.0.10'} '1.0.8' {'1.0.4'} default {'1.0.3'} } # Identity is locked by the complete published catalog.
     # NSIS reads the existing immutable archive directly; no runtime copy is made.
     if(-not $NsisPath){throw 'Published payload reuse requires the pinned NSIS wrapper.'}
     $payloadDirectory=Join-Path $output 'setup/payload'; [IO.Directory]::CreateDirectory($payloadDirectory) | Out-Null
@@ -118,6 +118,7 @@ $uninstallMetadata=Join-Path $output 'uninstall-payload.json'
 if($LASTEXITCODE -ne 0){throw 'Installer offline publish failed.'}
 $inner=Join-Path $output 'setup/Soda.AssetQuickRead.Setup.exe'; $final=Join-Path $output "SodaTerminal-AssetReader-Setup-$version.exe"
 if($RunTests){
+    if($ReusePublishedPayloadDirectory){$env:SODA_ASSET_QUICK_READ_PACKAGE_FIXTURE=Join-Path $ReusePublishedPayloadDirectory 'setup'}
     if($NsisPath){[IO.File]::Copy($uninstallStub,(Join-Path $payloadDirectory 'uninstaller.exe'),$false); [IO.File]::WriteAllText((Join-Path $payloadDirectory 'ready'),'SODA-ASSET-QUICK-READ-PAYLOAD-1')}
     $reportPath=Join-Path $output 'installer-tests.json'
     $testProcess=Start-Process -FilePath $inner -ArgumentList @('--self-test', ('"'+$reportPath+'"')) -PassThru -Wait -WindowStyle Hidden
@@ -127,7 +128,8 @@ if($NsisPath){
     & $NsisPath /NOCONFIG /INPUTCHARSET UTF8 /V3 "/DINNER_EXE=$inner" "/DOUTPUT_EXE=$final" "/DRUNTIME_ARCHIVE=$archive" "/DUNINSTALLER_EXE=$uninstallStub" "/DINSTALLER_VERSION=$version" (Join-Path $PSScriptRoot 'installer/compress-setup.nsi')
     if($LASTEXITCODE -ne 0){throw 'Compressed installer build failed.'}
 }else{[IO.File]::Copy($inner,$final,$false)}
-[ordered]@{path=$final;size=(Get-Item -LiteralPath $final).Length;sha256=(Get-FileHash -LiteralPath $final).Hash;embeddedProtocolAssets=$false;bridgeVersion=$packagedBridgeVersion;installProtocolDownloads=3;maxParallelProtocolDownloads=3;protocolSourceAttempts=6;protocolArchiveFallback=$true;protocolArchiveSize=352757;protocolArchiveSha256='D02DB913829549689E52FCDE062D7711D9DD279AFCF85622EDB4CFBF6B717445';protocolHeaderTimeoutSeconds=30;protocolIdleTimeoutSeconds=30;protocolAttemptTimeoutSeconds=300;reuseVerifiedLocalProtocol=$true;captureStarted=$false;registryWritesDuringBuild=0} | ConvertTo-Json
+$protocolOrigin=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'protocol-source.json') -Raw | ConvertFrom-Json
+[ordered]@{path=$final;size=(Get-Item -LiteralPath $final).Length;sha256=(Get-FileHash -LiteralPath $final).Hash;embeddedProtocolAssets=$false;bridgeVersion=$packagedBridgeVersion;installProtocolDownloads=3;maxParallelProtocolDownloads=3;protocolSourceAttempts=6;protocolArchiveFallback=$true;protocolArchiveSize=$protocolOrigin.archiveSize;protocolArchiveSha256=$protocolOrigin.archiveSha256.ToUpperInvariant();protocolHeaderTimeoutSeconds=30;protocolIdleTimeoutSeconds=30;protocolAttemptTimeoutSeconds=300;reuseVerifiedLocalProtocol=$true;captureStarted=$false;registryWritesDuringBuild=0} | ConvertTo-Json
 
 } finally {
     foreach ($name in $buildEnvironmentBefore.Keys) {

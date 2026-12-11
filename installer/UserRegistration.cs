@@ -147,6 +147,7 @@ internal sealed class UserRegistration : IRegistration
             // Each version uses its actually published runtime; 1.0.8 updated the Bridge.
             var pins = oldVersion == "1.0.0" ? Published100Pins : AssetUninstall.PublishedCatalog(oldVersion).Files
                 .Where(file => Published100Pins.ContainsKey(file.Path)).ToDictionary(file => file.Path, file => file.Sha256);
+            if (pins.Count != Published100Pins.Count) return false;
             foreach (var pin in pins)
             {
                 var file = InstallEngine.Safe(previous, pin.Key);

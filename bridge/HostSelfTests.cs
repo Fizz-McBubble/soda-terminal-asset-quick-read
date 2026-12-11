@@ -129,6 +129,13 @@ internal static class HostSelfTests
         Check(!ServiceReadiness.MatchesPublishedInstallation("1.1.2", "1.0.8", new string('0', 64), published112Dll) &&
             !ServiceReadiness.MatchesPublishedInstallation("1.1.2", "1.0.8", published112Exe, new string('0', 64)), "published_112_corrupt_components_rejected");
         Check(!ServiceReadiness.MatchesPublishedInstallation("1.1.3", "1.0.8", published112Exe, published112Dll), "published_112_wrong_installation_directory_rejected");
+        const string published120Exe = "9FDF8A5386BB8B41367D154F78FB270186A0656CDD84D3CAD4E6CE00F209213F";
+        const string published120Dll = "672574001222D7EF1F39C5C7198EFAE6611A1227AC8544E5778E6E61327E5774";
+        const string published123Exe = "08CE1BF7FC14FAE105547D4C726B51DB81BC1AFE39C12C1D31791B587F7EC079";
+        const string published123Dll = "321A816AC342D7638A46C2957CC20E7A4A596254D7A3EC17C1C80C896DBDED5D";
+        Check(ServiceReadiness.MatchesPublishedInstallation("1.2.0", "1.1.0", published120Exe, published120Dll), "published_120_exact_component_and_wire_identity_accepted");
+        Check(ServiceReadiness.MatchesPublishedInstallation("1.2.3", "1.1.1", published123Exe, published123Dll), "published_123_exact_component_and_wire_identity_accepted");
+        Check(!ServiceReadiness.MatchesPublishedInstallation("1.2.3", LaunchIdentity.Version, published123Exe, published123Dll), "published_123_cannot_claim_current_wire_version");
         return passed;
     }
     internal static async Task<int> Run()

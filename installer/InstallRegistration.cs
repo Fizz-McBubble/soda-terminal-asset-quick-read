@@ -78,7 +78,7 @@ internal sealed class InstallRegistration : IRegistration
     }
     internal InstallRegistration(string root, UserRegistration protocol, IUninstallStore store, Func<Stream> stub, InstallerDiagnostics? diagnostics = null)
     { this.diagnostics = diagnostics; this.root = Path.GetFullPath(root); this.protocol = protocol; this.store = store; this.stub = stub; }
-    internal static IReadOnlyList<string> PublishedVersions { get; } = ["1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8", "1.0.9", "1.0.10", "1.1.0", "1.1.1", "1.1.2", "1.1.3", "1.1.4", "1.1.5", "1.1.6", "1.1.7", "1.1.8", "1.1.9"];
+    internal static IReadOnlyList<string> PublishedVersions { get; } = ["1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8", "1.0.9", "1.0.10", "1.1.0", "1.1.1", "1.1.2", "1.1.3", "1.1.4", "1.1.5", "1.1.6", "1.1.7", "1.1.8", "1.1.9", "1.2.0", "1.2.1", "1.2.2", "1.2.3", "1.2.4"];
     internal static string? OldPin(string? version) => version switch
     {
         "1.0.1" => "B217E640A656FB5B5B6BAF4167DE0BAD2364164847C347F5FF4FEA86C0FECC5B",
@@ -102,6 +102,11 @@ internal sealed class InstallRegistration : IRegistration
         "1.1.7" => "3E3069DDBE73A0E4F57856B056FEA0C05955D4683D8474EB84BACE8B1CAAE575",
         "1.1.8" => "683F0A4353AB379555CF732E8D76F074A9174898782F51CD5C2CFAE457D7C6CF",
         "1.1.9" => "EAFF3F8D54B22BB4D202B61390B65978EB7772FC46FB289A38D2109A3857E2DC",
+        "1.2.0" => "FDD74BD14ED068BE1E0B4CECAC79F10A1A77309DAB5F92B671BCBAEAF2B2B302",
+        "1.2.1" => "2FF3E954A54D62043CE2947B7CBFC4F5168FEF496B298C2E65BE040B684FC214",
+        "1.2.2" => "DAA695A970F496C4036F440D4D0B528D5E5EE44594D17FF319E0A44AB897BF50",
+        "1.2.3" => "D0F81A6CE993AF47F66A0731F3E7394ED32D59F3302D8E3BB965962B20FFA770",
+        "1.2.4" => "C814800D091934B9D5494C8E7D602EDE4D206BCB3F0D919742630B5C79DF7C48",
         _ => null
     };
     private string? RecoverableVersion(UninstallRecord? record, string? hash) => record is null && hash is not null

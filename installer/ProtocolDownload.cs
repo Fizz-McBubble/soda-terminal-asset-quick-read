@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
 namespace Soda.AssetQuickRead.Setup;
 internal sealed record DownloadBudget(TimeSpan Headers, TimeSpan Idle, TimeSpan Attempt, TimeSpan RetryDelay)
 {
@@ -5,23 +8,54 @@ internal sealed record DownloadBudget(TimeSpan Headers, TimeSpan Idle, TimeSpan 
 }
 internal static class ProtocolDownload
 {
-    private const string Repository = "AleXu224/zzz_packet_capture";
-    private const string Commit = "444d2ccf3bae448d6a205e5d35107e85d462875a";
-    private const string Base = "https://raw.githubusercontent.com/" + Repository + "/" + Commit + "/assets/";
-    internal const string ArchiveUrl = "https://codeload.github.com/" + Repository + "/zip/" + Commit;
-    internal const string ArchiveSha256 = "D02DB913829549689E52FCDE062D7711D9DD279AFCF85622EDB4CFBF6B717445";
-    internal const long ArchiveSize = 352757L;
-    internal const string ArchiveZipPrefix = "zzz_packet_capture-" + Commit + "/assets/";
-    private static readonly Dictionary<string, string> Pins = new(StringComparer.Ordinal)
+    private static readonly ProtocolOrigin Origin;
+    internal static string ArchiveUrl => $"https://codeload.github.com/{Origin.Repository}/zip/{Origin.Commit}";
+    internal static string ArchiveSha256 => Origin.ArchiveHash;
+    internal static long ArchiveSize => Origin.ArchiveSize;
+    internal static string ArchiveZipPrefix => Origin.Repository.Split('/')[1] + "-" + Origin.Commit + "/assets/";
+    static ProtocolDownload()
     {
-        ["runtime/assets/manifest.json"] = "CAEBBE1A8AC8324109521B1477F67F6B10E387FC2B550486DE044027121D1CF8",
-        ["runtime/assets/datamine.json"] = "C7FAC8E4CDF0E59CAD967AA0C8A21D5DB54E746902E484DF632E65800F127F04",
-        ["runtime/assets/nap.json"] = "8FFA529920FE01265A8538BE06B821DC9B62247419C2200C837F24F4441F6DF6"
-    };
+        using var source = typeof(ProtocolDownload).Assembly.GetManifestResourceStream("protocol-source.json")
+            ?? throw new IOException("protocol_source_rejected");
+        Origin = ReadOrigin(source);
+    }
+    internal sealed record ProtocolOrigin(string Repository, string Commit, string ArchiveHash, long ArchiveSize,
+        Dictionary<string, (long Size, string Hash)> Files);
+    internal static ProtocolOrigin ReadOrigin(Stream source)
+    {
+        using var document = JsonDocument.Parse(source);
+        var entry = document.RootElement;
+        var repository = Regex.Match(entry.GetProperty("repository").GetString() ?? "",
+            @"\Ahttps://github\.com/([A-Za-z0-9_-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*)\z");
+        var commit = entry.GetProperty("commit").GetString() ?? "";
+        var hash = entry.GetProperty("archiveSha256").GetString() ?? "";
+        var size = entry.GetProperty("archiveSize").GetInt64();
+        if (!repository.Success || !Regex.IsMatch(commit, @"\A[0-9a-f]{40}\z") ||
+            !Regex.IsMatch(hash, @"\A[0-9a-f]{64}\z") || size <= 0) throw new IOException("protocol_source_rejected");
+        var files = new Dictionary<string, (long Size, string Hash)>(StringComparer.Ordinal);
+        foreach (var file in entry.GetProperty("files").EnumerateObject())
+        {
+            var fileSize = file.Value.GetProperty("size").GetInt64();
+            var fileHash = file.Value.GetProperty("sha256").GetString() ?? "";
+            if (file.Name is not ("manifest.json" or "datamine.json" or "nap.json") || fileSize <= 0 ||
+                !Regex.IsMatch(fileHash, @"\A[0-9a-f]{64}\z") ||
+                !files.TryAdd("runtime/assets/" + file.Name, (fileSize, fileHash.ToUpperInvariant())))
+                throw new IOException("protocol_source_rejected");
+        }
+        if (files.Count != 3) throw new IOException("protocol_source_rejected");
+        return new(repository.Groups[1].Value, commit, hash.ToUpperInvariant(), size, files);
+    }
+    internal static CatalogFile PinnedFile(string name)
+    {
+        var path = "runtime/assets/" + name;
+        if (!Origin.Files.TryGetValue(path, out var expected)) throw new IOException("protocol_source_rejected");
+        return new CatalogFile(path, expected.Size, expected.Hash, true);
+    }
     internal static string Url(CatalogFile pin)
     {
-        if (!pin.Download || !Pins.TryGetValue(pin.Path, out var hash) || hash != pin.Sha256 || pin.Size <= 0) throw new IOException("protocol_source_rejected");
-        return Base + pin.Path.Split('/').Last();
+        if (!pin.Download || !Origin.Files.TryGetValue(pin.Path, out var expected) ||
+            expected.Hash != pin.Sha256 || expected.Size != pin.Size) throw new IOException("protocol_source_rejected");
+        return $"https://raw.githubusercontent.com/{Origin.Repository}/{Origin.Commit}/assets/" + pin.Path.Split('/').Last();
     }
     internal static Stream Open(CatalogFile pin, CancellationToken cancellation) => Open(pin, cancellation, null);
     internal static Stream Open(CatalogFile pin, CancellationToken cancellation, Action<string, string>? status,
@@ -30,8 +64,8 @@ internal static class ProtocolDownload
         var raw = Url(pin);
         if (testBudget is not null && clientFactory is null) throw new ArgumentException("test_budget_requires_fake_client");
         var budget = testBudget ?? DownloadBudget.Production;
-        var contents = "https://api.github.com/repos/" + Repository + "/contents/assets/" + pin.Path.Split('/').Last() +
-            "?ref=" + Commit;
+        var contents = $"https://api.github.com/repos/{Origin.Repository}/contents/assets/" +
+            pin.Path.Split('/').Last() + "?ref=" + Origin.Commit;
         var failure = "protocol_download_failed";
         // Try both official sources before one bounded retry round. Never follow redirects.
         for (var round = 0; round < 2; round++)
