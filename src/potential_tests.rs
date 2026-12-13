@@ -21,13 +21,13 @@ fn legacy_32_data() -> GameData {
     data.datamine.agent_data.agents = 2;
     data.proto_entries
         .iter_mut()
-        .filter(|row| row.cmd_id == Some(7398))
+        .filter(|row| row.cmd_id == Some(3943))
         .for_each(|row| row.cmd_id = Some(2470));
     data.proto_entries
         .iter_mut()
         .filter(|row| row.cmd_id == Some(2470))
         .flat_map(|row| row.fields.iter_mut())
-        .filter(|field| field.type_name == "CCLLIEJENHM")
+        .filter(|field| field.type_name == "ONKABMHKBPD")
         .for_each(|field| {
             field.number = 2;
             field.type_name = "OCNCGOBPHLA".into();
@@ -36,7 +36,7 @@ fn legacy_32_data() -> GameData {
         .iter_mut()
         .filter(|row| row.cmd_id == Some(2470))
         .flat_map(|row| row.fields.iter_mut())
-        .filter(|field| field.name == "BIGOOGEGJEL")
+        .filter(|field| field.name == "GCOLOMFDFLL")
         .for_each(|field| {
             field.number = 8;
             field.name = "OIOKFJKBLBG".into();
@@ -142,12 +142,12 @@ fn legacy_observed_and_invalid_details_preserve_presence_without_becoming_levels
 }
 
 #[test]
-fn drift_in_the_33_agent_schema_cannot_enable_a_guessed_field() {
+fn drift_in_the_34_agent_schema_cannot_enable_a_guessed_field() {
     let mut changed = data();
     let schema = changed
         .proto_entries
         .iter_mut()
-        .find(|row| row.name == "CCLLIEJENHM")
+        .find(|row| row.name == "ONKABMHKBPD")
         .unwrap();
     schema.fields.push(ProtoEntryField {
         number: 1993,
@@ -164,24 +164,24 @@ fn drift_in_the_33_agent_schema_cannot_enable_a_guessed_field() {
 }
 
 #[test]
-fn missing_or_duplicate_33_agent_container_is_unsupported_without_panicking() {
+fn missing_or_duplicate_34_agent_container_is_unsupported_without_panicking() {
     for duplicate in [false, true] {
         let mut changed = data();
         let response = changed
             .proto_entries
             .iter_mut()
-            .find(|row| row.cmd_id == Some(7398))
+            .find(|row| row.cmd_id == Some(3943))
             .unwrap();
         if duplicate {
             let container = response
                 .fields
                 .iter()
-                .find(|field| field.number == 12)
+                .find(|field| field.number == 15)
                 .unwrap()
                 .clone();
             response.fields.push(container);
         } else {
-            response.fields.retain(|field| field.number != 12);
+            response.fields.retain(|field| field.number != 15);
         }
         assert_eq!(potential_mapping(&changed), PotentialMapping::Unsupported);
     }

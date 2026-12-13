@@ -8,7 +8,7 @@ use std::{fs, io::Read, path::Path};
 const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_OBJECT_BYTES: usize = 16 * 1024;
 #[cfg(test)]
-const EXPECTED_VERSION: &str = "CNPRODWin3.3.0";
+const EXPECTED_VERSION: &str = "CNPRODWin3.4.0";
 const VERSION_MARKER: &[u8] = b"\"DispatchVersion\"";
 const SEED_MARKER: &[u8] = b"\"DispatchSeed\"";
 
@@ -233,7 +233,7 @@ mod tests {
     #[test]
     fn binary_wrapping_and_reversed_field_order_do_not_export_values() {
         let mut bytes = vec![0xff, 0, 0x80];
-        bytes.extend_from_slice(br#"{"DispatchSeed":"0123456789ABCDEF","DispatchVersion":"CNPRODWin3.3.0","Ignored":"private-example-do-not-export"}"#);
+        bytes.extend_from_slice(br#"{"DispatchSeed":"0123456789ABCDEF","DispatchVersion":"CNPRODWin3.4.0","Ignored":"private-example-do-not-export"}"#);
         bytes.extend_from_slice(&[0, 0xff]);
         let inspected = inspect_bytes(&bytes);
         assert_eq!(inspected.receipt.status, "client_request_fields_valid");
@@ -246,9 +246,9 @@ mod tests {
     #[test]
     fn missing_duplicate_and_cross_object_pairs_are_not_request_inputs() {
         for bytes in [
-            br#"{"DispatchVersion":"CNPRODWin3.3.0"}"#.to_vec(),
-            br#"{"DispatchVersion":"CNPRODWin3.3.0","DispatchSeed":"0123456789abcdef","DispatchSeed":"0123456789abcdef"}"#.to_vec(),
-            br#"{"DispatchVersion":"CNPRODWin3.3.0"}{"DispatchSeed":"0123456789abcdef"}"#.to_vec(),
+            br#"{"DispatchVersion":"CNPRODWin3.4.0"}"#.to_vec(),
+            br#"{"DispatchVersion":"CNPRODWin3.4.0","DispatchSeed":"0123456789abcdef","DispatchSeed":"0123456789abcdef"}"#.to_vec(),
+            br#"{"DispatchVersion":"CNPRODWin3.4.0"}{"DispatchSeed":"0123456789abcdef"}"#.to_vec(),
         ] {
             let inspected = inspect_bytes(&bytes);
             assert!(inspected.seed.is_none());
@@ -260,7 +260,7 @@ mod tests {
     fn wrong_version_and_unbounded_or_nonhex_seed_are_rejected() {
         for (version, seed, expected) in [
             (
-                "OSPRODWin3.2.0",
+                "OSPRODWin3.4.0",
                 "0123456789abcdef",
                 "client_dispatch_version_rejected",
             ),
@@ -270,7 +270,7 @@ mod tests {
                 "client_dispatch_version_rejected",
             ),
             (
-                "CNPRODWin3.2.0",
+                "CNPRODWin3.3.0",
                 "0123456789abcdef",
                 "client_dispatch_version_rejected",
             ),
@@ -298,10 +298,10 @@ mod tests {
 
     #[test]
     fn malformed_oversized_and_nested_pairs_do_not_pass() {
-        let nested = br#"{"a":{"DispatchVersion":"CNPRODWin3.3.0"},"b":{"DispatchSeed":"0123456789abcdef"}}"#;
+        let nested = br#"{"a":{"DispatchVersion":"CNPRODWin3.4.0"},"b":{"DispatchSeed":"0123456789abcdef"}}"#;
         assert!(inspect_bytes(nested).seed.is_none());
         assert!(
-            inspect_bytes(br#"{"DispatchVersion":"CNPRODWin3.3.0","DispatchSeed":16}"#)
+            inspect_bytes(br#"{"DispatchVersion":"CNPRODWin3.4.0","DispatchSeed":16}"#)
                 .seed
                 .is_none()
         );

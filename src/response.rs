@@ -82,7 +82,10 @@ pub fn observe_response(
 fn response_status_field(command_id: u16, nap: &Protonap) -> Option<u32> {
     let entry = nap.entry_by_cmd(command_id)?;
     let mut matches = entry.fields.iter().filter(|field| {
-        matches!(field.name.as_str(), "BIGOOGEGJEL" | "OIOKFJKBLBG")
+        matches!(
+            field.name.as_str(),
+            "BIGOOGEGJEL" | "OIOKFJKBLBG" | "GCOLOMFDFLL"
+        )
             && field.type_name == "int32"
             && field.number >= 0
             && field.is_native_type
@@ -106,12 +109,12 @@ mod tests {
     }
 
     #[test]
-    fn status_mappings_are_derived_from_reviewed_33_descriptors() {
+    fn status_mappings_are_derived_from_reviewed_34_descriptors() {
         let data = data();
         for (kind, command, field) in [
-            (AssetKind::Discs, 1744, 6),
-            (AssetKind::Engines, 8256, 3),
-            (AssetKind::Agents, 7398, 2),
+            (AssetKind::Discs, 1336, 9),
+            (AssetKind::Engines, 5358, 1),
+            (AssetKind::Agents, 3943, 3),
         ] {
             assert_eq!(
                 response_status_field(command, &data.nap),

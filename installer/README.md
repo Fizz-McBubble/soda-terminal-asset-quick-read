@@ -1,18 +1,25 @@
 # Independent Asset Quick Read installer
 
+## Previous release 1.2.4
+
+The previous release bundled Setup 1.2.4 and Bridge 1.1.2. The published quick reader supports the verified Chinese client. Global players can import ZOD files on the website. Setup 1.2.5 adds Chinese and English Windows setup, removal, and installation feedback. The browser feedback page uses the installer language and keeps the diagnostic payload in the URL fragment. [Public release manifest](https://sodaterminal.com/downloads/asset-quick-read-release.v1.json)
+
 ## Setup 1.2.5
 
-Setup, uninstall and installer feedback can be used in Simplified Chinese and English. The Windows display language sets the default. Prepend `--lang en` or `--lang zh-CN` to override it for this launch. Setup 1.2.5 reuses the exact payload from published Setup 1.2.4, including Bridge 1.1.2 and the existing protocol identity. The reused Bridge binary corresponds to the original source on the [1.2.4 release page](https://github.com/Fizz-McBubble/soda-terminal-asset-quick-read/releases/tag/v1.2.4). The Setup source adds recognition of the prior 1.2.4 service.
+Windows setup, uninstall and installer feedback support Simplified Chinese and English. The Windows display language selects the default. Prepend `--lang en` or `--lang zh-CN` to override the current launch. The installer keeps the diagnostic code in the report and opens feedback in the selected language.
 
-To rebuild with the published payload, run `./Build-AssetQuickReadInstaller.ps1 -BridgeOutputDirectory <previous-bridge-output> -OutputDirectory <new-output> -NsisPath <pinned-makensis.exe> -ReusePublishedPayloadDirectory <verified-1.2.4-build-root> -RunTests`. The reuse root contains the original catalog and `setup/payload/asset-quick-read.zip`. Provide the same root in `SODA_ASSET_QUICK_READ_PREVIOUS_PACKAGE` to run the published upgrade and rollback fixture.
+Setup 1.2.5 reuses the verified 1.2.4 payload, including Bridge 1.1.2 and its protocol data pins. The new history entry lets Setup match an existing 1.2.4 service against its exact executable and DLL. The reused Bridge is built from the [original 1.2.4 release source](https://github.com/Fizz-McBubble/soda-terminal-asset-quick-read/releases/tag/v1.2.4). The new Setup recognizes the exact Bridge in the installed 1.2.5 directory through the existing identity and health check.
 
-## Published 1.2.3
+Use `Build-AssetQuickReadInstaller.ps1 -ReusePublishedPayloadDirectory <verified-1.2.4-build-root> -NsisPath <pinned-makensis.exe> -RunTests` with the normal build arguments. The reuse root contains the original catalog and `setup/payload/asset-quick-read.zip`. Set `SODA_ASSET_QUICK_READ_PREVIOUS_PACKAGE` to the same root for the isolated upgrade and registration-failure rollback checks.
+
+
+## Historical release 1.2.3
 
 Setup 1.2.3 includes Bridge 1.1.1 and recognizes verified 1.2.0, 1.2.1 and 1.2.2 installations. The isolated installer check used the published 1.2.1 package for upgrade and rollback. The full setup executable also recognized the local 1.2.1 registration in read-only inspection. In-game readback is separate.
 
 ## Historical builds
 
-Current unpublished candidate: setup **1.2.1** includes Bridge **1.1.1**, the next decimal increments from published setup 1.2.0 / Bridge 1.1.0. Former setup 1.3.0 / Bridge 1.2.0 outputs were internal experiments and remain preserved; they are not published compatibility entries. Game protocol and Rust package identities are unchanged. Existing protocol, download, permission, rollback and user-data protections are unchanged by this correction.
+At that point, candidate setup **1.2.1** includes Bridge **1.1.1**, the next decimal increments from published setup 1.2.0 / Bridge 1.1.0. Former setup 1.3.0 / Bridge 1.2.0 outputs were internal experiments and remain preserved; they are not published compatibility entries. Game protocol and Rust package identities are unchanged. Existing protocol, download, permission, rollback and user-data protections are unchanged by this correction.
 
 Candidate setup 1.2.1 was built on 2026-10-26 after explicit authorization to restore the exact quarantined WinDivert archive and verify its pinned bytes and kernel signature. Installer fixture checks passed (2815 assertions); the final EXE's read-only inspection exited 0 without registry writes, installed-file changes or capture. Protection settings were unchanged. Current-machine 3.3 install/connect/capture/stage/import/refresh/restore acceptance remains pending, and nothing has been released. Historical implementation notes follow.
 
@@ -27,7 +34,7 @@ The candidate output is a Windows x64 .NET 8 self-contained installer: `SodaTerm
 ./Build-AssetQuickReadInstaller.ps1 -DotNetPath <dotnet.exe> -BridgeOutputDirectory <new-build-directory> -OutputDirectory <new-installer-directory> -RunTests
 ```
 
-Build uses the .NET 8 SDK, win-x64 runtime/reference packages at 8.0.29; standard NuGet sources are used when dependencies are not already cached. All output directories must be new. Optional `-NsisPath <makensis.exe>` checks the exact compiler hash in `installer/nsis-toolchain.json`. No build or self-test writes HKCU, requests UAC, captures traffic, loads a driver or reads a player's game files. Self-tests substitute local fixture protocol streams; they never download protocol data.
+Build uses the .NET 8 SDK, win-x64 runtime/reference packages at 8.0.29. Standard NuGet sources are used when dependencies are not already cached. All output directories must be new. Optional `-NsisPath <makensis.exe>` checks the exact compiler hash in `installer/nsis-toolchain.json`. No build or self-test writes HKCU, requests UAC, captures traffic, loads a driver or reads a player's game files. Self-tests substitute local fixture protocol streams; they never download protocol data.
 
 Only clicking **开始安装 / 升级安装 / 修复安装** authorizes the candidate installer to create `%LOCALAPPDATA%/SodaTerminal/AssetQuickRead/versions/1.1.5`, register the current-user protocol and add `Soda Terminal 资产快读` to the Start menu. The installer displays the tool name, installation version, and the recognized existing version. Installation details explain this boundary; the compact branded window keeps progress, success and retry messages free of internal error codes. The complete .NET/runtime/WinDivert file payload is embedded. The three protocol JSON files are deliberately absent from the embedded payload because their distribution permission is separate from the upstream MIT code license. Installation downloads exactly these public files from the fixed upstream commit, with no cookies, credentials or redirects:
 

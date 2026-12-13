@@ -25,7 +25,7 @@ enum Command {
     /// Inspect pinned protocol support without opening WinDivert or observing traffic.
     Inspect,
     /// Explicit selected-agent local diagnostic; never saves a full inventory or imports.
-    #[cfg(feature = "local-field-survey")]
+    #[cfg(any())]
     FieldSurvey {
         #[arg(long)]
         out: PathBuf,
@@ -96,7 +96,7 @@ fn main() -> std::process::ExitCode {
 }
 
 fn run(cli: Cli) -> Result<u8, String> {
-    #[cfg(feature = "local-field-survey")]
+    #[cfg(any())]
     if let Command::FieldSurvey { out, agent_ids, .. } = &cli.command {
         soda_asset_capture::field_survey::validate_agent_ids(agent_ids)?;
         soda_asset_capture::field_survey_run::validate_output(out)?;
@@ -134,7 +134,7 @@ fn run(cli: Cli) -> Result<u8, String> {
     let assets = cli.assets.unwrap_or_else(|| directory.join("assets"));
     let data = load_protocol(&assets)?;
     let report = match cli.command {
-        #[cfg(feature = "local-field-survey")]
+        #[cfg(any())]
         Command::FieldSurvey {
             out,
             agent_ids,

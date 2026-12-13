@@ -39,7 +39,7 @@ impl<'a> Pipeline<'a> {
         self.decoder.session().pad_ready()
     }
 
-    #[cfg(feature = "local-field-survey")]
+    #[cfg(any())]
     pub fn enable_field_survey(&mut self, ids: &[u32]) -> Result<(), String> {
         self.state.field_survey = Some(crate::field_survey::FieldSurvey::new(self.data, ids)?);
         Ok(())
@@ -148,7 +148,7 @@ impl<'a> Pipeline<'a> {
                         ..
                     } => {
                         self.state.counters.decoded_messages += 1;
-                        #[cfg(feature = "local-field-survey")]
+                        #[cfg(any())]
                         if self.state.field_survey.is_some() && direction != Direction::Incoming {
                             continue;
                         }
@@ -168,7 +168,7 @@ impl<'a> Pipeline<'a> {
 
     pub fn accept_message(&mut self, command_id: u16, message: &Message) {
         let mine = &self.data.datamine;
-        #[cfg(feature = "local-field-survey")]
+        #[cfg(any())]
         if self.state.field_survey.is_some()
             && u32::from(command_id) != mine.cmd_get_avatar_data_sc_rsp
         {
@@ -211,7 +211,7 @@ impl<'a> Pipeline<'a> {
         if !allowed {
             return;
         }
-        #[cfg(feature = "local-field-survey")]
+        #[cfg(any())]
         if let Some(survey) = &mut self.state.field_survey {
             if !survey.valid_anchor(command_id, message, self.data) {
                 return;
@@ -289,7 +289,7 @@ mod tests {
             .unwrap()
             .fields
             .iter()
-            .find(|field| field.name == "BIGOOGEGJEL")
+            .find(|field| field.name == "GCOLOMFDFLL")
             .unwrap()
             .number as u32
     }
@@ -368,7 +368,7 @@ mod tests {
             },
         );
         assert!(!pipeline.state.coverage.disc_load_received);
-        // The 3.2 avatar response id is not retargeted to the 3.3 response.
+        // The 3.2 avatar response id is not retargeted to the 3.4 response.
         pipeline.accept_message(2470, &Message::default());
         assert_eq!(pipeline.state.counters.incremental_messages_ignored, 0);
         assert!(!pipeline.state.coverage.agent_load_received);

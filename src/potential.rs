@@ -23,40 +23,47 @@ impl PotentialMapping {
 /// replacement. Keep 3.3 absent rather than manufacturing zero or guessing a
 /// high-numbered field.
 pub(crate) fn potential_mapping(data: &GameData) -> PotentialMapping {
-    if data.datamine.cmd_get_avatar_data_sc_rsp == 7398 && data.datamine.agent_data.agents == 12 {
-        let response = data
-            .proto_entries
-            .iter()
-            .filter(|row| row.cmd_id == Some(7398))
-            .collect::<Vec<_>>();
-        let container = response
-            .first()
-            .and_then(|entry| {
-                let fields = entry
+    for (cmd_id, container_field, schema_name) in [
+        (3943_u16, 15_u32, "ONKABMHKBPD"),
+        (7398_u16, 12_u32, "CCLLIEJENHM"),
+    ] {
+        if data.datamine.cmd_get_avatar_data_sc_rsp == u32::from(cmd_id)
+            && data.datamine.agent_data.agents == container_field
+        {
+            let response = data
+                .proto_entries
+                .iter()
+                .filter(|row| row.cmd_id == Some(cmd_id))
+                .collect::<Vec<_>>();
+            let container = response
+                .first()
+                .and_then(|entry| {
+                    let fields = entry
+                        .fields
+                        .iter()
+                        .filter(|field| field.number == container_field as i32)
+                        .collect::<Vec<_>>();
+                    match fields.as_slice() {
+                        [field] => Some(*field),
+                        _ => None,
+                    }
+                })
+                .filter(|field| field.type_name == schema_name && field.repeated);
+            let schemas = data
+                .proto_entries
+                .iter()
+                .filter(|row| row.name == schema_name)
+                .collect::<Vec<_>>();
+            if response.len() == 1
+                && container.is_some()
+                && schemas.len() == 1
+                && !schemas[0]
                     .fields
                     .iter()
-                    .filter(|field| field.number == 12)
-                    .collect::<Vec<_>>();
-                match fields.as_slice() {
-                    [field] => Some(*field),
-                    _ => None,
-                }
-            })
-            .filter(|field| field.type_name == "CCLLIEJENHM" && field.repeated);
-        let schemas = data
-            .proto_entries
-            .iter()
-            .filter(|row| row.name == "CCLLIEJENHM")
-            .collect::<Vec<_>>();
-        if response.len() == 1
-            && container.is_some()
-            && schemas.len() == 1
-            && !schemas[0]
-                .fields
-                .iter()
-                .any(|field| field.name == "ENNAMBHGLGD")
-        {
-            return PotentialMapping::ReviewedUnavailable;
+                    .any(|field| field.name == "ENNAMBHGLGD")
+            {
+                return PotentialMapping::ReviewedUnavailable;
+            }
         }
     }
     if data.datamine.cmd_get_avatar_data_sc_rsp != 2470 || data.datamine.agent_data.agents != 2 {

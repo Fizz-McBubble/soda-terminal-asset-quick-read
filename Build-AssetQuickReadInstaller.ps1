@@ -31,7 +31,8 @@ if(Test-Path -LiteralPath $output){throw 'Output must be new; existing evidence 
 $pin=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'installer/nsis-toolchain.json') -Raw | ConvertFrom-Json
 if($NsisPath -and (Get-FileHash -LiteralPath $NsisPath).Hash.ToLowerInvariant() -cne $pin.compilerSha256){throw 'Pinned NSIS compiler mismatch.'}
 $sdk=Split-Path -Parent $DotNetPath
-$env:DOTNET_ROOT=$sdk; $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'; $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1'
+$env:DOTNET_ROOT=$sdk; # Standard SDK package cache.
+ $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'; $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1'
 New-Item -ItemType Directory -Path $output | Out-Null
 if ($ReusePublishedPayloadDirectory) {
     # Reuse immutable reviewed payload bytes; only the installer changes.
@@ -108,7 +109,7 @@ $version=[string]$projectXml.Project.PropertyGroup.Version
 $catalog=[ordered]@{version=$version;archiveSha256=(Get-FileHash -LiteralPath $archive).Hash;files=$catalogFiles}
 $catalogPath=Join-Path $output 'catalog.json'; [IO.File]::WriteAllText($catalogPath,($catalog|ConvertTo-Json -Depth 8),[Text.UTF8Encoding]::new($false))
 $embedded=if($NsisPath){''}else{$archive}
-& $DotNetPath publish (Join-Path $PSScriptRoot 'installer/Soda.AssetQuickRead.Setup.csproj') -c Release -r win-x64 --self-contained true --configfile (Join-Path $PSScriptRoot 'bridge/NuGet.Config') "-p:PayloadCatalog=$catalogPath" '-p:EmbeddedPayload=' '-p:UninstallStub=' "-p:BaseIntermediateOutputPath=$(Join-Path $output 'uninstall-intermediate/')" "-p:BaseOutputPath=$(Join-Path $output 'uninstall-bin/')" '-p:RuntimeFrameworkVersion=8.0.29' --output (Join-Path $output 'uninstall')
+& $DotNetPath publish (Join-Path $PSScriptRoot 'installer/Soda.AssetQuickRead.Setup.csproj') -c Release -r win-x64 --self-contained true "-p:PayloadCatalog=$catalogPath" '-p:EmbeddedPayload=' '-p:UninstallStub=' "-p:BaseIntermediateOutputPath=$(Join-Path $output 'uninstall-intermediate/')" "-p:BaseOutputPath=$(Join-Path $output 'uninstall-bin/')" '-p:RuntimeFrameworkVersion=8.0.29' --output (Join-Path $output 'uninstall')
 if($LASTEXITCODE -ne 0){throw 'Uninstaller offline publish failed.'}
 $uninstallStub=Join-Path $output 'uninstall/Soda.AssetQuickRead.Setup.exe'
 $stubResource=if($NsisPath){''}else{$uninstallStub}

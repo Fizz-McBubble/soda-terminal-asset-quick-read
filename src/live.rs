@@ -50,11 +50,11 @@ pub fn capture(
     });
     eprintln!("status:waiting_for_normal_game_login");
     let mut selected = None;
-    #[cfg(feature = "local-field-survey")]
+    #[cfg(any())]
     let survey_mode = pipelines
         .iter()
         .any(|pipeline| pipeline.state.field_survey.is_some());
-    #[cfg(feature = "local-field-survey")]
+    #[cfg(any())]
     let mut survey_ready_reported = false;
     let mut buffer = vec![0u8; 65535];
     let mut reason = "capture_ended_before_all_loads";
@@ -100,7 +100,7 @@ pub fn capture(
                 reason = "load_responses_observed";
                 break;
             }
-            #[cfg(feature = "local-field-survey")]
+            #[cfg(any())]
             if survey_mode
                 && !survey_ready_reported
                 && selected.is_some_and(|index| {
@@ -149,7 +149,7 @@ pub fn capture(
         reason = "cancelled";
     } else if timed_out.load(Ordering::Acquire) {
         reason = "timed_out";
-        #[cfg(feature = "local-field-survey")]
+        #[cfg(any())]
         if survey_mode {
             reason = "survey_window_elapsed";
         }

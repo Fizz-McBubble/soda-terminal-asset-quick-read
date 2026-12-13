@@ -4,7 +4,7 @@ use zzz_gamedata::{Datamine, GameData, NanokaData};
 use zzz_wire::{ProtoEntry, Protonap};
 
 pub const PARSER_UPSTREAM_COMMIT: &str = "4853f07c8fb5322c12b9b580d6364b577c2ac96a";
-pub const PROTOCOL_UPSTREAM_COMMIT: &str = "444d2ccf3bae448d6a205e5d35107e85d462875a";
+pub const PROTOCOL_UPSTREAM_COMMIT: &str = "f86c1876ae03b2ffe6ccd4b043a944d11c8dfb8d";
 
 pub fn hash_bytes(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
@@ -89,7 +89,7 @@ pub fn load_protocol(path: &Path) -> Result<GameData, String> {
 fn parse_datamine_compat(bytes: &[u8], version: &str) -> Result<Datamine, String> {
     let mut value =
         serde_json::from_slice::<serde_json::Value>(bytes).map_err(|_| "protocol_data_invalid")?;
-    if version == "3.3" {
+    if matches!(version, "3.3" | "3.4") {
         let object = value.as_object_mut().ok_or("protocol_data_invalid")?;
         object
             .entry("cmdPlayerSyncScNotify")
@@ -145,18 +145,18 @@ mod tests {
 
     #[test]
     fn client_version_follows_the_actual_reviewed_protocol_manifest() {
-        assert_eq!(pinned_protocol_version(), "3.3");
-        assert_eq!(pinned_cn_client_version(), "CNPRODWin3.3.0");
+        assert_eq!(pinned_protocol_version(), "3.4");
+        assert_eq!(pinned_cn_client_version(), "CNPRODWin3.4.0");
     }
 
     #[test]
     fn relabelled_or_malformed_protocol_cannot_inherit_the_reviewed_hash() {
-        let fabricated = br#"{"version":"3.3"}"#;
+        let fabricated = br#"{"version":"3.4"}"#;
         assert_eq!(
             manifest_version(fabricated, &protocol_hashes()["manifest.json"]),
             Err("protocol_manifest_hash_mismatch")
         );
-        for invalid in ["3", "3.3.0", "03.3", "3.3?x=1", "3.3\n"] {
+        for invalid in ["3", "3.4.0", "03.4", "3.4?x=1", "3.4\n"] {
             let bytes = serde_json::to_vec(&serde_json::json!({ "version": invalid })).unwrap();
             assert_eq!(
                 manifest_version(&bytes, &hash_bytes(&bytes)),
@@ -167,27 +167,28 @@ mod tests {
 
     #[test]
     fn a_distinct_reviewed_manifest_can_carry_a_new_version_without_string_substitution() {
-        let synthetic = br#"{"version":"3.4"}"#;
+        let synthetic = br#"{"version":"3.5"}"#;
         assert_eq!(
             manifest_version(synthetic, &hash_bytes(synthetic)),
-            Ok("3.4".into())
+            Ok("3.5".into())
         );
         // This parsing unit does not supply real future nap/datamine mappings.
-        assert_eq!(pinned_protocol_version(), "3.3");
+        assert_eq!(pinned_protocol_version(), "3.4");
     }
 
     #[test]
-    fn reviewed_33_data_loads_actual_response_mappings_and_legacy_sentinels() {
+    fn reviewed_34_data_loads_actual_response_mappings() {
         let data = load_protocol(
             &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".upstream/assets"),
         )
         .unwrap();
-        assert_eq!(data.datamine.cmd_player_get_token_sc_rsp, 2452);
-        assert_eq!(data.datamine.cmd_get_equip_data_sc_rsp, 1744);
-        assert_eq!(data.datamine.cmd_get_weapon_data_sc_rsp, 8256);
-        assert_eq!(data.datamine.cmd_get_avatar_data_sc_rsp, 7398);
+        assert_eq!(data.datamine.cmd_player_get_token_sc_rsp, 1290);
+        assert_eq!(data.datamine.cmd_get_equip_data_sc_rsp, 1336);
+        assert_eq!(data.datamine.cmd_get_weapon_data_sc_rsp, 5358);
+        assert_eq!(data.datamine.cmd_get_avatar_data_sc_rsp, 3943);
         assert_eq!(data.datamine.cmd_player_sync_sc_notify, u32::MAX);
         assert_eq!(data.datamine.cmd_dismantle_equip_cs_req, u32::MAX);
+        assert_eq!(data.datamine.agent_info.promotion, 5);
         assert_eq!(data.proto_entries.len(), data.nap.entries().len());
     }
 }
