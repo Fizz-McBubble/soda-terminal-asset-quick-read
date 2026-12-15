@@ -277,7 +277,7 @@ internal static class ServiceRecoveryTests
                 {
                     using var form = new InstallForm(preview: true) { ShowInTaskbar = false, Opacity = 0, StartPosition = FormStartPosition.Manual, Location = new Point(-32000, -32000) };
                     form.ShowUninstallError(code); form.Show(); form.Scale(new SizeF(scale / (form.DeviceDpi / 96f), scale / (form.DeviceDpi / 96f))); Application.DoEvents();
-                    var panel = form.Controls.OfType<Panel>().Single(); var details = panel.Controls.OfType<TextBox>().Single();
+                    var panel = form.Controls.OfType<Panel>().Single(); var details = panel.Controls.OfType<Soda.Installation.InstallDetails>().Single();
                     var height = TextRenderer.MeasureText(details.Text, details.Font, new Size(details.ClientSize.Width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding).Height;
                     Check(height <= details.ClientSize.Height && !details.Text.Contains(root) && form.Controls.OfType<Button>().Any(button => button.Visible && button.Text == "反馈安装问题"), code + "_visible_safe_recovery_" + scale);
                     using var image = new Bitmap(form.Width, form.Height); form.DrawToBitmap(image, new Rectangle(Point.Empty, form.Size)); image.Save(Path.Combine(Path.GetDirectoryName(output)!, code + "-" + (int)(scale * 100) + ".png"));

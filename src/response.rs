@@ -85,8 +85,7 @@ fn response_status_field(command_id: u16, nap: &Protonap) -> Option<u32> {
         matches!(
             field.name.as_str(),
             "BIGOOGEGJEL" | "OIOKFJKBLBG" | "GCOLOMFDFLL"
-        )
-            && field.type_name == "int32"
+        ) && field.type_name == "int32"
             && field.number >= 0
             && field.is_native_type
             && !field.is_enum

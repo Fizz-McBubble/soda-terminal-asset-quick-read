@@ -194,6 +194,7 @@ mod tests {
             .state
             .accept(LoadRecords::Discs(vec![DiscRecord {
                 uid: observed(1),
+                game_mark: None,
                 catalog_id: observed(31041),
                 level: observed(15),
                 main_stat: None,

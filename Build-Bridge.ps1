@@ -32,7 +32,7 @@ try {
     # The host fixture validates a versioned installation layout. Publish once
     # there, test the real apphost, then move those same bytes to the public exit.
     $published = if ($RunTests) { Join-Path $output ('host-fixture\versions\' + $bridgeVersion) } else { $companion }
-    & $DotNetPath publish $project --configuration Release --runtime win-x64 --self-contained true "-p:BaseIntermediateOutputPath=$intermediate" "-p:BaseOutputPath=$(Join-Path $output 'bin\')" "-p:RuntimeFrameworkVersion=8.0.29" --output $published
+    & $DotNetPath publish $project --configuration Release --runtime win-x64 --self-contained true "-p:BaseIntermediateOutputPath=$intermediate" "-p:BaseOutputPath=$(Join-Path $output 'bin\')" "-p:RuntimeFrameworkVersion=8.0.34" --output $published
     if ($LASTEXITCODE -ne 0) { throw 'Bridge offline publish failed.' }
     if ($RunTests) {
         $fixtureExe = Join-Path $published 'Soda.AssetQuickRead.Bridge.exe'

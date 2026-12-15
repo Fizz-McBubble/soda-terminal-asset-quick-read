@@ -254,16 +254,16 @@ internal static class InstallerExperienceTests
             Save("");
             var panel = form.Controls.OfType<Panel>().Single();
             Check(panel.Bottom <= form.Controls.OfType<Button>().Min(button => button.Top));
-            Check(panel.Controls.OfType<TextBox>().Single().ReadOnly);
-            Check(panel.Controls.OfType<TextBox>().Single().Visible);
-            Check(panel.Controls.OfType<TextBox>().Single().ScrollBars == ScrollBars.None);
-            var visibleDetails = panel.Controls.OfType<TextBox>().Single();
+            Check(!panel.Controls.OfType<TextBoxBase>().Any() && !panel.Controls.OfType<Soda.Installation.InstallLocationRow>().Single().Controls.OfType<TextBoxBase>().Any());
+            Check(panel.Controls.OfType<Soda.Installation.InstallDetails>().Single().Visible);
+            Check(panel.Controls.OfType<Soda.Installation.InstallDetails>().Single().VerticalScroll.Visible == false);
+            var visibleDetails = panel.Controls.OfType<Soda.Installation.InstallDetails>().Single();
             var detailHeight = TextRenderer.MeasureText(visibleDetails.Text, visibleDetails.Font,
                 new Size(visibleDetails.ClientSize.Width, int.MaxValue),
                 TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding).Height;
             if (detailHeight > visibleDetails.ClientSize.Height) throw new Exception("installer_details_overflow:" + state + ":" + scale);
             passed++;
-            Check(!panel.Controls.OfType<TextBox>().Single().TabStop && panel.Controls.OfType<TextBox>().Single().SelectionLength == 0);
+            Check(!panel.Controls.OfType<Soda.Installation.InstallDetails>().Single().TabStop && !panel.Controls.OfType<Soda.Installation.InstallDetails>().Single().CanSelect);
             Check(!panel.Controls.OfType<LinkLabel>().Any());
             foreach (Control control in panel.Controls) Check(control.Right <= panel.Width && control.Bottom <= panel.Height);
             if (state == "error") Check(!panel.Controls.OfType<Label>().Any(label => label.Text.Contains("synthetic")));
@@ -319,10 +319,15 @@ internal static class InstallerExperienceTests
             Button(form, "修复安装").PerformClick(); Pump(() => Has(form, "完成"));
             Check(File.Exists(Path.Combine(root, "uninstall.exe")) && serviceAttempts == 3 && installAttempts == 3);
             Check(form.Controls.OfType<Panel>().Single().Controls["version"]!.Text == "当前 " + InstallEngine.Version);
-            Button(form, "卸载").PerformClick(); Pump(() => form.Controls.OfType<Panel>().Single().Controls["version"]!.Text == "资产快读已卸载", form);
+            Button(form, "卸载").PerformClick(); Pump(() => form.Controls.OfType<Panel>().Single().Controls["version"]!.Text == "资产快读已卸载" && Has(form, "完成"), form);
             Check(protocol.Value is null && store.Value is null && !File.Exists(shortcut) && !File.Exists(Path.Combine(root, "uninstall.exe")));
             Check(Button(form, "完成").Visible && !Button(form, "卸载").Visible);
-            Button(form, "完成").PerformClick(); Check(form.IsDisposed && installAttempts == 3 && serviceAttempts == 3);
+            var done = Button(form, "完成");
+            if (!done.CanSelect) throw new Exception($"done_not_selectable: enabled={done.Enabled}, form={form.Enabled}, visible={form.Visible}");
+            done.PerformClick();
+            if (!form.IsDisposed || installAttempts != 3 || serviceAttempts != 3)
+                throw new Exception($"uninstall_finish_failed: disposed={form.IsDisposed}, visible={form.Visible}, installs={installAttempts}, starts={serviceAttempts}");
+            passed++;
         }
         using (var form = new InstallForm(true, operations))
         {
@@ -330,7 +335,7 @@ internal static class InstallerExperienceTests
             Check(serviceAttempts == 4 && installAttempts == 4);
             if (!Button(form, "卸载").Visible || !Button(form, "卸载").Enabled) throw new Exception("reinstalled_uninstall_state:visible=" + Button(form, "卸载").Visible + ":enabled=" + Button(form, "卸载").Enabled + ":formVisible=" + form.Visible + ":disposed=" + form.IsDisposed);
             passed++;
-            Button(form, "卸载").PerformClick(); Pump(() => form.Controls.OfType<Panel>().Single().Controls["version"]!.Text == "资产快读已卸载", form);
+            Button(form, "卸载").PerformClick(); Pump(() => form.Controls.OfType<Panel>().Single().Controls["version"]!.Text == "资产快读已卸载" && Has(form, "完成"), form);
             Check(protocol.Value is null && store.Value is null);
             Button(form, "完成").PerformClick(); Check(form.IsDisposed);
         }

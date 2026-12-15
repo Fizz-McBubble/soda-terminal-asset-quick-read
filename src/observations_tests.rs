@@ -1,6 +1,28 @@
 use super::*;
 
 #[test]
+fn disc_marks_from_the_reviewed_34_pack_are_observations_only() {
+    use crate::types::DiscGameMark::*;
+    assert_eq!(crate::protocol::pinned_protocol_version(), "3.4");
+    let observe = |fields| disc_game_mark(&Message { fields });
+    let lock = || Field::new(5, Value::Varint(1));
+    let discard = || Field::new(12, Value::Varint(1));
+    assert_eq!(observe(vec![]), Some(Clear));
+    assert_eq!(observe(vec![lock()]), Some(Locked));
+    assert_eq!(observe(vec![discard()]), Some(Discarded));
+    assert_eq!(observe(vec![lock(), discard()]), Some(Unknown));
+    assert_eq!(observe(vec![lock(), lock()]), Some(Unknown));
+    assert_eq!(
+        observe(vec![Field::new(12, Value::Varint(2))]),
+        Some(Unknown)
+    );
+    assert_eq!(
+        observe(vec![Field::new(5, Value::LengthDelimited(vec![]))]),
+        Some(Unknown)
+    );
+}
+
+#[test]
 fn singular_message_occurrences_merge_fields_without_hiding_malformed_fragments() {
     let message = Message {
         fields: vec![

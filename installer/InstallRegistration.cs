@@ -78,7 +78,7 @@ internal sealed class InstallRegistration : IRegistration
     }
     internal InstallRegistration(string root, UserRegistration protocol, IUninstallStore store, Func<Stream> stub, InstallerDiagnostics? diagnostics = null)
     { this.diagnostics = diagnostics; this.root = Path.GetFullPath(root); this.protocol = protocol; this.store = store; this.stub = stub; }
-    internal static IReadOnlyList<string> PublishedVersions { get; } = ["1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8", "1.0.9", "1.0.10", "1.1.0", "1.1.1", "1.1.2", "1.1.3", "1.1.4", "1.1.5", "1.1.6", "1.1.7", "1.1.8", "1.1.9", "1.2.0", "1.2.1", "1.2.2", "1.2.3", "1.2.4"];
+    internal static IReadOnlyList<string> PublishedVersions { get; } = ["1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8", "1.0.9", "1.0.10", "1.1.0", "1.1.1", "1.1.2", "1.1.3", "1.1.4", "1.1.5", "1.1.6", "1.1.7", "1.1.8", "1.1.9", "1.2.0", "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6"];
     internal static string? OldPin(string? version) => version switch
     {
         "1.0.1" => "B217E640A656FB5B5B6BAF4167DE0BAD2364164847C347F5FF4FEA86C0FECC5B",
@@ -106,6 +106,8 @@ internal sealed class InstallRegistration : IRegistration
         "1.2.1" => "2FF3E954A54D62043CE2947B7CBFC4F5168FEF496B298C2E65BE040B684FC214",
         "1.2.2" => "DAA695A970F496C4036F440D4D0B528D5E5EE44594D17FF319E0A44AB897BF50",
         "1.2.3" => "D0F81A6CE993AF47F66A0731F3E7394ED32D59F3302D8E3BB965962B20FFA770",
+        "1.2.5" => "B3444A20CE220DE759B88333F8EF63AAC944BB205F7FE85D5666D03601B0BFB9",
+        "1.2.6" => "CD625BA9553B341BD8F43604AAD7CEB31B0D437386DBCF533ACB3CCE8BB002C9",
         "1.2.4" => "C814800D091934B9D5494C8E7D602EDE4D206BCB3F0D919742630B5C79DF7C48",
         _ => null
     };

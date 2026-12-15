@@ -37,8 +37,19 @@ pub struct StatRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DiscGameMark {
+    Clear,
+    Locked,
+    Discarded,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct DiscRecord {
     pub uid: ScalarObservation,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_mark: Option<DiscGameMark>,
     pub catalog_id: ScalarObservation,
     pub level: ScalarObservation,
     pub main_stat: Option<StatRecord>,

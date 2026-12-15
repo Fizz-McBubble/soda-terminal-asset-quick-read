@@ -1,3 +1,5 @@
+using Soda.Installation;
+
 namespace Soda.AssetQuickRead.Setup;
 
 // Keep the scanner installer's brand, spacing and status hierarchy.
@@ -6,91 +8,60 @@ internal sealed partial class InstallForm
 {
     private readonly Label text = new();
     private readonly SodaProgressBar progress = new();
-    private readonly Button action = new();
-    private readonly Button cancel = new();
-    private readonly Button uninstall = new();
-    private readonly Button feedback = new();
+    private readonly Button action = new SetupButton { Primary = true };
+    private readonly Button cancel = new SetupButton();
+    private readonly Button uninstall = new SetupButton();
+    private readonly Button feedback = new SetupButton();
     private readonly Panel card = new();
-    private readonly TextBox details = new();
-    private static readonly Color Purple = Color.FromArgb(107, 89, 148);
+    private readonly Soda.Installation.InstallDetails details = new();
+    private Soda.Installation.InstallLocationRow locationRow = null!;
     private InstallerFeedbackReport? lastFeedbackReport;
     private string? lastFeedbackUrl;
 
     private void InitializeInterface()
     {
         SuspendLayout();
-        Text = NativeUi.Text("Soda Terminal · 资产快读", "Soda Terminal · Asset Quick Read"); ClientSize = new Size(520, 348);
-        FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
-        StartPosition = FormStartPosition.CenterScreen; BackColor = Color.White;
-        Font = new Font("Microsoft YaHei UI", 9f); Padding = new Padding(32);
-        card.Location = new Point(32, 24); card.Size = new Size(456, 244); card.BackColor = Color.White;
+        Text = NativeUi.Text("Soda Terminal · 资产快读", "Soda Terminal · Asset Quick Read");
         using var brandStream = typeof(InstallForm).Assembly.GetManifestResourceStream("soda-brand-icon.png");
         if (brandStream is not null)
         {
             var image = new Bitmap(brandStream);
-            card.Controls.Add(new PictureBox { Location = new Point(0, 0), Size = new Size(44, 44),
+            card.Controls.Add(new PictureBox {
                 Image = image, SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = "Soda Terminal" });
         }
         using var iconStream = typeof(InstallForm).Assembly.GetManifestResourceStream("soda-brand-icon.ico");
         if (iconStream is not null) Icon = new Icon(iconStream);
-        card.Controls.Add(new Label { Location = new Point(58, 0), Size = new Size(398, 30),
-            Text = NativeUi.Text("资产快读", "Asset Quick Read"), Font = new Font("Microsoft YaHei UI", 17f, FontStyle.Bold), ForeColor = Color.FromArgb(34, 30, 43) });
-        card.Controls.Add(new Label { Location = new Point(59, 32), Size = new Size(395, 22),
-            Text = NativeUi.Text("安装版本 ", "Setup version ") + InstallEngine.Version, ForeColor = Color.FromArgb(108, 101, 120), Name = "version" });
-        text.Location = new Point(0, 82); text.Size = new Size(454, NativeUi.IsEnglish ? 46 : 36);
-        text.Font = new Font("Microsoft YaHei UI", 10.5f); text.ForeColor = Color.FromArgb(55, 48, 67);
-        text.Text = NativeUi.Text("安装后，返回网页连接即可读取。", "After setup, return to the website to connect Asset Quick Read."); text.AccessibleRole = AccessibleRole.StaticText;
-        progress.Location = new Point(0, 130); progress.Size = new Size(456, 6);
+        var title = new Label { Text = NativeUi.Text("资产快读", "Asset Quick Read") };
+        var version = new Label { Text = NativeUi.Text("安装版本 ", "Setup version ") + InstallEngine.Version, Name = "version" };
+        text.Text = NativeUi.Text("准备安装资产快读", "Ready to install Asset Quick Read");
+        text.AccessibleRole = AccessibleRole.StaticText;
         progress.Visible = false; progress.AccessibleName = NativeUi.Text("安装进度", "Installation progress");
-        details.Location = new Point(0, 150); details.Size = new Size(456, 88);
-        details.ForeColor = Color.FromArgb(108, 101, 120); details.BackColor = Color.White;
-        details.BorderStyle = BorderStyle.None; details.ReadOnly = true;
-        details.Multiline = true; details.ScrollBars = NativeUi.IsEnglish ? ScrollBars.Vertical : ScrollBars.None; details.TabIndex = 3;
-        details.TabStop = false;
         details.AccessibleName = NativeUi.Text("安装详情", "Installation details");
-        UpdateDetails(NativeUi.Text("安装到当前用户目录，并添加开始菜单入口。安装后保留当前与上一版本以供回退，自动清理更早的已验证程序文件。\r\n开始读取需在网页确认并允许管理员权限。", "Setup installs for your Windows user and adds a Start menu shortcut. It keeps the current and previous versions for rollback and removes verified files from older versions.\r\nTo start a read, confirm on the website and allow administrator access."));
-        card.Controls.AddRange([text, progress, details]); Controls.Add(card);
-        StyleButton(action, NativeUi.Text("开始安装", "Install"), true); action.TabIndex = 0;
-        StyleButton(cancel, NativeUi.Text("关闭", "Close"), false); cancel.TabIndex = 1;
-        StyleButton(uninstall, NativeUi.Text("卸载", "Uninstall"), false); uninstall.TabIndex = 4; uninstall.Visible = false;
+        UpdateDetails(NativeUi.Text("仅为当前用户安装，并在开始菜单添加入口。\r\n开始读取时，请在网页确认并允许管理员权限。",
+            "Setup adds a Start menu shortcut for your account.\r\nTo read assets, confirm on the website and allow admin access."));
+        var root = testOperations?.Root ?? InstallEngine.DefaultRoot;
+        locationRow = new(InstallEngine.Location, root,
+            previewOnly || HasInstallationTraces(root, new RegistryUninstallStore().Read()), NativeUi.IsEnglish);
+        action.Text = NativeUi.Text("开始安装", "Install"); action.TabIndex = 0;
+        cancel.Text = NativeUi.Text("关闭", "Close"); cancel.TabIndex = 1;
+        uninstall.Text = NativeUi.Text("卸载", "Uninstall"); uninstall.TabIndex = 4; uninstall.Visible = false;
         uninstall.Click += async (_, _) => await UninstallAsync();
-        StyleButton(feedback, NativeUi.Text("反馈安装问题", "Report issue"), false); feedback.TabIndex = 2; feedback.Visible = false;
+        feedback.Text = NativeUi.Text("反馈安装问题", "Report issue"); feedback.TabIndex = 2; feedback.Visible = false;
         feedback.Click += (_, _) => OnFeedbackClicked();
-        Controls.AddRange([action, cancel, uninstall, feedback]); AcceptButton = action; CancelButton = cancel;
-        AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi;
-        ResumeLayout(false); PerformLayout(); LayoutFooter();
-        Shown += (_, _) => { LayoutFooter(); details.Select(0, 0); ActiveControl = action.Visible && action.Enabled ? action : cancel; };
-        DpiChanged += (_, _) => BeginInvoke(LayoutFooter);
+        SetupView.Bind(this, card, title, version, text, progress, details, locationRow, action, cancel, uninstall, feedback);
     }
+    private void UpdateDetails(string message) => details.Text = message;
 
-    private static void StyleButton(Button button, string label, bool primary)
-    {
-        button.Text = label; button.Size = new Size(primary ? 124 : (label.Length > 4 ? 110 : 84), 36);
-        button.BackColor = primary ? Purple : Color.White;
-        button.ForeColor = primary ? Color.White : Color.FromArgb(108, 101, 120);
-        button.FlatStyle = FlatStyle.Flat; button.Cursor = Cursors.Hand; button.UseVisualStyleBackColor = false;
-        button.FlatAppearance.BorderSize = primary ? 0 : 1;
-        button.FlatAppearance.BorderColor = primary ? Purple : Color.FromArgb(236, 233, 242);
-        button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(91, 73, 132) : Color.FromArgb(248, 246, 252);
-    }
-
-    private int Unit(int logical) => (int)Math.Round(logical * card.Width / 456f);
-    private void LayoutFooter()
-    {
-        action.Location = new Point(ClientSize.Width - Unit(32) - action.Width, ClientSize.Height - Unit(58));
-        cancel.Location = new Point(Unit(32), ClientSize.Height - Unit(58));
-        uninstall.Location = new Point(Unit(126), ClientSize.Height - Unit(58));
-        feedback.Location = new Point(action.Left - Unit(10) - feedback.Width, ClientSize.Height - Unit(58));
-    }
-    private void UpdateDetails(string message) { details.Text = message; details.Select(0, 0); }
     internal void SetInstalledVersion(string? current, bool installationTraces = false)
     {
         if (current is null && !installationTraces) return;
-        if (current is not null) card.Controls["version"]!.Text = NativeUi.Text("当前 ", "Current ") + current + NativeUi.Text("  →  安装 ", "  →  Setup ") + InstallEngine.Version;
         var upgrade = current is not null && current != InstallEngine.Version;
+        if (upgrade) card.Controls["version"]!.Text = NativeUi.Text("当前 ", "Current ") + current + NativeUi.Text("   ·   新版本 ", "   ·   New ") + InstallEngine.Version;
+        UpdateDetails(NativeUi.Text("沿用原安装位置，保留上一版本以便回退。\r\n开始读取时，请在网页确认并允许管理员权限。",
+            "Setup keeps your install location and the previous version for rollback.\r\nTo read assets, confirm on the website and allow admin access."));
         action.Text = upgrade ? NativeUi.Text("升级安装", "Upgrade") : NativeUi.Text("修复安装", "Repair setup");
         uninstall.Visible = true;
-        text.Text = upgrade ? NativeUi.Text("已有资产快读，可以升级到新版本。", "A newer version of Asset Quick Read can be installed.") : NativeUi.Text("已检测到资产快读，可以修复安装。", "Asset Quick Read is installed and can be repaired.");
+        text.Text = upgrade ? NativeUi.Text("升级资产快读", "Upgrade Asset Quick Read") : NativeUi.Text("修复资产快读", "Repair Asset Quick Read");
     }
     private async Task UninstallAsync()
     {
@@ -308,7 +279,7 @@ internal sealed partial class InstallForm
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.Clear(Color.FromArgb(239, 235, 247));
-            using var fill = new SolidBrush(Purple);
+            using var fill = new SolidBrush(Color.FromArgb(91, 75, 173));
             if (_indeterminate)
             {
                 // A stationary busy segment has no percentage or completion meaning.

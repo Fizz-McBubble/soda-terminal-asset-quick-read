@@ -179,6 +179,34 @@ fn parse_stat_record(
     }
 }
 
+// Only the reviewed 3.4 disc schema uses this supplemental pair. Source:
+// pingwinekZ/zzz_packet_capture_0delay@179a98461043e824aa26d22fe3f386e7c6844ddc
+// assets/datamine.json, discInfo, MIT. Do not carry the mapping into a new pack.
+fn disc_game_mark(message: &Message) -> Option<crate::types::DiscGameMark> {
+    use crate::types::DiscGameMark::*;
+    if crate::protocol::PROTOCOL_UPSTREAM_COMMIT != "f86c1876ae03b2ffe6ccd4b043a944d11c8dfb8d" {
+        return None;
+    }
+    // The upstream toggle checks confirmed omitted false on a full disc.
+    // Malformed evidence is never treated as clear, nor does it block asset import.
+    let flag = |number: u32| {
+        let mut fields = message.fields.iter().filter(|f| f.number == number);
+        match (fields.next().map(|f| &f.value), fields.next()) {
+            (None | Some(Value::Varint(0)), None) => Some(false),
+            (Some(Value::Varint(1)), None) => Some(true),
+            _ => None,
+        }
+    };
+    const LOCK: u32 = 5;
+    const TRASH: u32 = 12;
+    Some(match (flag(LOCK), flag(TRASH)) {
+        (Some(false), Some(false)) => Clear,
+        (Some(true), Some(false)) => Locked,
+        (Some(false), Some(true)) => Discarded,
+        _ => Unknown,
+    })
+}
+
 fn parse_disc_record(
     message: &Message,
     datamine: &Datamine,
@@ -208,6 +236,7 @@ fn parse_disc_record(
 
     DiscRecord {
         uid,
+        game_mark: disc_game_mark(message),
         catalog_id,
         level,
         main_stat,

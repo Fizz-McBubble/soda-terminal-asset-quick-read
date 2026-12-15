@@ -12,7 +12,7 @@ internal static class Program
 {
     internal const int Port = 50609;
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    internal static string JobRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SodaTerminal", "AssetQuickRead", "jobs");
+    internal static string JobRoot => Path.Combine(new Soda.Installation.ManagedInstallLocation(Soda.Installation.ManagedInstallLocation.QuickRead).Root, "jobs");
     internal static async Task<int> Main(string[] args)
     {
         var protocolLaunch = false;

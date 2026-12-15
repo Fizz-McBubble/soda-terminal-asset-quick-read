@@ -78,6 +78,7 @@ internal static class ServiceReadiness
             ["1.1.0"] = ("9FDF8A5386BB8B41367D154F78FB270186A0656CDD84D3CAD4E6CE00F209213F", "672574001222D7EF1F39C5C7198EFAE6611A1227AC8544E5778E6E61327E5774"),
             ["1.1.1"] = ("08CE1BF7FC14FAE105547D4C726B51DB81BC1AFE39C12C1D31791B587F7EC079", "321A816AC342D7638A46C2957CC20E7A4A596254D7A3EC17C1C80C896DBDED5D"),
             ["1.1.2"] = ("28F4FF2B9738A7EF7722D89E2D96E388668C2BCB513BB810098F76489F890A7C", "1E8A3481A3094D20AB92923785A963148A11DE1F71A8B8C7F9344BA6EF2F399B"),
+            ["1.1.3"] = ("D7573D95241D717311463CB40A0413F49A6EAE7F86D3866726091939AD0293BB", "3594113FE6E93BBDDC53BD797BC434768FE74F63578DD1162224DEC6BFB70BA1"),
         };
 
     internal static bool MatchesPublishedBridgePin(string version, string exeSha256, string dllSha256)
@@ -90,7 +91,7 @@ internal static class ServiceReadiness
         return false;
     }
 
-    private static string DefaultRoot => Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SodaTerminal", "AssetQuickRead"));
+    private static string DefaultRoot => new Soda.Installation.ManagedInstallLocation(Soda.Installation.ManagedInstallLocation.QuickRead).Root;
     private static string? PublishedBridgeVersion(string installationVersion) => installationVersion switch
     {
         "1.0.0" or "1.0.1" or "1.0.2" => installationVersion,
@@ -106,7 +107,8 @@ internal static class ServiceReadiness
         "1.1.9" => "1.0.12",
         "1.2.0" => "1.1.0",
         "1.2.1" or "1.2.2" or "1.2.3" => "1.1.1",
-        "1.2.4" => "1.1.2",
+        "1.2.4" or "1.2.5" => "1.1.2",
+        "1.2.6" => "1.1.3",
         _ => null
     };
     // The published 1.1.0 package contains component 1.0.6 bytes, but its

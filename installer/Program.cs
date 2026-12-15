@@ -82,6 +82,12 @@ internal sealed partial class InstallForm : Form
             await StartInstalledService();
             return;
         }
+        var first = locationRow.Choosing;
+        if (first && (HasInstallationTraces(InstallEngine.DefaultRoot, new RegistryUninstallStore().Read()) || !locationRow.ConfirmSelection()))
+        {
+            text.Text = NativeUi.Text("安装位置已变化，请重新打开安装包。", "The location changed. Reopen setup.");
+            return;
+        }
         running = new CancellationTokenSource(); installationCommitted = false; action.Enabled = false; action.Visible = false; cancel.Text = NativeUi.Text("取消", "Cancel");
         uninstall.Enabled = false; feedback.Visible = false; lastFeedbackReport = null; lastFeedbackUrl = null;
         progress.Visible = true; progress.Value = 0; progress.Indeterminate = true;
@@ -106,6 +112,8 @@ internal sealed partial class InstallForm : Form
             if (!acquired) throw new IOException("another_installer_is_running");
             try
             {
+                if (first && HasInstallationTraces(InstallEngine.DefaultRoot, new RegistryUninstallStore().Read()))
+                    throw new IOException("another_installer_is_running");
                 var payload = Path.Combine(AppContext.BaseDirectory, "payload");
                 text.Text = NativeUi.Text("正在准备组件…", "Preparing components…");
                 diagnostics.SetOperation("payload_path");
@@ -127,6 +135,7 @@ internal sealed partial class InstallForm : Form
             }
             diagnostics.Record("complete", "completed");
             card.Controls["version"]!.Text = NativeUi.Text("当前 ", "Current ") + InstallEngine.Version;
+            locationRow.Installed();
             uninstall.Visible = true;
             await StartInstalledService();
         }

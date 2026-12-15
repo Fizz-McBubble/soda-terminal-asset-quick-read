@@ -15,6 +15,22 @@ internal static class InstallerFeedbackTests
             passed++;
         }
 
+        // Test the same selector for both tools, without changing HKCU or installing.
+        foreach (var product in new[] { "Scanner", "AssetQuickRead" })
+        {
+            var location = new Soda.Installation.ManagedInstallLocation(product);
+            var legacy = location.Resolve(null);
+            var alternate = location.OnDrive(legacy.StartsWith("D:", StringComparison.OrdinalIgnoreCase) ? @"E:\" : @"D:\");
+            Check(location.Resolve(legacy) == legacy && location.Resolve(alternate) == alternate, "upgrade_keeps_drive_" + product);
+            Check(location.Resolve(alternate + @"\unexpected") == legacy, "foreign_path_rejected_" + product);
+            using var first = new Soda.Installation.InstallLocationRow(location, [legacy, alternate], english: product == "AssetQuickRead");
+            var drives = first.Controls.OfType<ComboBox>().Single();
+            drives.SelectedIndex = 1;
+            Check(first.Choosing && first.SelectedPath == alternate, "first_install_drive_" + product);
+            using var upgrade = new Soda.Installation.InstallLocationRow(location, alternate, existing: true, english: true);
+            Check(!upgrade.Choosing && upgrade.SelectedPath == alternate, "upgrade_locks_drive_" + product);
+        }
+
         var failureDiag = new InstallerDiagnostics(evidencePath + ".failure-fixture");
         failureDiag.Record("uninstall");
         try { InstallerDiagnostics.AtOperation("delete_preflight", () => throw InstallerDiagnostics.ReadOnlyFailure()); }
@@ -120,6 +136,13 @@ internal static class InstallerFeedbackTests
             englishForm.Location = new Point(-32000, -32000); englishForm.Opacity = 0; englishForm.Show();
             Check(englishForm.Text == "Soda Terminal · Asset Quick Read" &&
                 englishForm.Controls.OfType<Button>().Any(button => button.Text == "Install"), "native_english_asset_setup_controls");
+        var details = englishForm.Controls.OfType<Panel>().Single().Controls.OfType<Soda.Installation.InstallDetails>().Single();
+        Check(details.VerticalScroll.Visible == false, "short_english_quick_details_fit");
+        var fullHeight = details.Height;
+        details.Height = details.Font.Height; details.PerformLayout();
+        Check(details.VerticalScroll.Visible, "small_window_can_scroll");
+        details.Height = fullHeight; details.PerformLayout();
+        Check(details.VerticalScroll.Visible == false, "resized_details_reclaim_width");
             void CaptureEnglish(string state)
             {
                 using var bitmap = new Bitmap(englishForm.Width, englishForm.Height);
@@ -127,6 +150,21 @@ internal static class InstallerFeedbackTests
                 bitmap.Save(evidencePath + ".asset-en-" + state + ".png");
             }
             CaptureEnglish("setup");
+            Directory.CreateDirectory(englishRoot);
+            using (var upgradeView = new InstallForm(preview: true, testOperations: englishOperations))
+            {
+                upgradeView.SetInstalledVersion("1.2.6");
+                upgradeView.ShowInTaskbar = false; upgradeView.StartPosition = FormStartPosition.Manual;
+                upgradeView.Location = new Point(-32000, -32000); upgradeView.Opacity = 0; upgradeView.Show();
+                var pane = upgradeView.Controls.OfType<Panel>().Single();
+                var location = pane.Controls.OfType<Soda.Installation.InstallLocationRow>().Single();
+                Check(!location.Choosing && location.Controls.OfType<Button>().Count(b => b.Visible) == 2 &&
+                    !location.Controls.OfType<TextBoxBase>().Any(), "upgrade_has_readonly_location_actions");
+                Check(!pane.Controls.OfType<Soda.Installation.InstallDetails>().Single().VerticalScroll.Visible, "upgrade_no_scroll");
+                using var image = new Bitmap(upgradeView.Width, upgradeView.Height);
+                upgradeView.DrawToBitmap(image, new Rectangle(Point.Empty, upgradeView.Size));
+                image.Save(evidencePath + ".asset-en-upgrade.png");
+            }
             englishForm.ShowInstallError("protocol_download_timeout");
             CaptureEnglish("error");
             var englishFeedback = englishForm.Controls.OfType<Button>().Single(button => button.Text == "Report issue");

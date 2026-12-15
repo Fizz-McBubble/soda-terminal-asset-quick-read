@@ -5,9 +5,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>Soda.AssetQuickRead.Bridge</AssemblyName>
-    <Version>1.1.2</Version>
+    <Version>1.1.3</Version>
     <UseAppHost>true</UseAppHost>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
   </PropertyGroup>
   <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /></ItemGroup>
+  <ItemGroup><Compile Include="../shared/ManagedInstallLocation.cs" Link="ManagedInstallLocation.cs" /></ItemGroup>
 </Project>
