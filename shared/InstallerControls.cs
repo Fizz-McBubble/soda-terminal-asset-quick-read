@@ -48,6 +48,8 @@ internal sealed class SetupButton : Button
     protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); pressed = false; Invalidate(); }
     protected override void OnPaint(PaintEventArgs e)
     {
+        // FlatStyle.Flat is opaque. Paint the corners on every buffer reuse.
+        e.Graphics.Clear(BackColor);
         var fill = !Enabled ? 0xEFEEF4 : Primary ? pressed ? 0x403378 : hover ? 0x514399 : 0x5B4BAD
             : pressed ? 0xE5E0FC : hover ? 0xF1EEFF : 0xFFFFFF;
         var ink = !Enabled ? 0x79758B : Primary ? 0xFFFFFF : hover ? 0x49399A : 0x39354E;
@@ -71,6 +73,7 @@ internal sealed class SetupButton : Button
         path.CloseFigure();
         var state = g.Save();
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.Half;
         using var brush = new SolidBrush(Color.FromArgb(255, Color.FromArgb(fill)));
         using var pen = new Pen(Color.FromArgb(255, Color.FromArgb(border)));
         g.FillPath(brush, path);
