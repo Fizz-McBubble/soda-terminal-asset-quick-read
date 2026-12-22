@@ -9,7 +9,7 @@ internal interface IRegistration { void Preflight(string executable) { } void Ap
 
 internal static class InstallEngine
 {
-    internal const string Version = "1.2.8";
+    internal const string Version = "1.2.9";
     internal const string BridgeVersion = "1.1.3";
     internal static Soda.Installation.ManagedInstallLocation Location { get; } = new(Soda.Installation.ManagedInstallLocation.QuickRead);
     internal static string DefaultRoot => Location.Root;
@@ -68,6 +68,7 @@ internal static class InstallEngine
     {
         if (catalog.Version != Version || catalog.Files.Length == 0 || catalog.Files.Select(x => x.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != catalog.Files.Length) throw new IOException("catalog_identity_rejected");
         NoLinks(archive); NoLinks(root);
+        diagnostics?.SetOperation("register");
         registration.Preflight(Path.Combine(root, "versions", Version, "Soda.AssetQuickRead.Bridge.exe"));
         diagnostics?.Record("payload_verify");
         if (Digest(archive) != catalog.ArchiveSha256) throw new IOException("payload_hash_mismatch");
@@ -122,12 +123,16 @@ internal static class InstallEngine
             diagnostics?.Record("protocol");
             var progressGate = new object();
             using var fallbackScope = new ProtocolFallbackScope();
+            var localZip = new Lazy<byte[]?>(() => ProtocolDownload.ReadLocalArchive(
+                Environment.GetEnvironmentVariable("SODA_ASSET_SETUP_DIRECTORY"), cancellation));
             try { Parallel.ForEach(Enumerable.Range(0, protocolFiles.Length), new ParallelOptions { CancellationToken = cancellation, MaxDegreeOfParallelism = 3 }, index =>
             {
                 var pin = protocolFiles[index];
                 cancellation.ThrowIfCancellationRequested();
                 var path = Safe(staging, pin.Path); Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 var reused = ReuseProtocol(root, pin);
+                if (reused is null && download is null && localZip.Value is { } bytes)
+                    reused = ProtocolFallbackScope.ExtractAndVerifyEntry(bytes, pin, cancellation);
                 if (reused is not null) diagnostics?.Record("protocol", "verified", index, "verified_local");
                 using var input = reused ?? (download is not null ? download(pin, cancellation)
                     : ProtocolDownload.Open(pin, cancellation, (source, code) => diagnostics?.Record("protocol", code, index, source), fallbackScope: fallbackScope));
@@ -205,7 +210,7 @@ internal static class InstallEngine
     {
         // Only the three fixed protocol identities may be borrowed; old versions are read-only.
         ProtocolDownload.Url(pin);
-        foreach (var version in InstallRegistration.PublishedVersions.Reverse())
+        foreach (var version in InstallRegistration.PublishedVersions.Reverse().Prepend(Version))
         {
             try
             {

@@ -74,6 +74,9 @@ internal sealed class InstallerDiagnostics(string directory, Action<string>? pha
     {
         "installed_repair_files_in_use" or "installed_repair_switch_unavailable" => NativeUi.Text("请先在网页完成或取消读取，再退出已确认的资产快读后重试；仍失败可保存工作并重启电脑。不要结束未知进程。", "Finish or cancel the read on the website, exit the verified Asset Quick Read service and retry. If needed, save your work and restart Windows. Leave unrecognized processes running."),
         "installed_repair_restore_conflict" => NativeUi.Text("原目录保存在 versions 下本次 .repair- 开头的目录中。请反馈诊断，保留该目录与本次 .install- 目录，不要删除或手动覆盖。", "The original folder was saved under versions in the .repair- folder for this attempt. Send feedback and keep this folder and the matching .install- folder intact."),
+        "protocol_download_connection_failed" or "protocol_download_timeout" => NativeUi.Text(
+            "可打开安装反馈页下载资料包，原名放在安装包旁，再点重试。",
+            "Open Report issue for the data ZIP. Keep its original name beside the installer and retry."),
         "installed_version_path_conflict" => NativeUi.Text("版本目录的位置已有文件，安装器不会覆盖它。请反馈诊断，不要删除该文件或整个安装目录。", "A file already occupies the version folder path. Setup kept it. Send feedback and leave the file and installation folder intact."),
         _ => "",
     };

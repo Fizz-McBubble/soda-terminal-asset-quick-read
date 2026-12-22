@@ -1,8 +1,12 @@
 # Independent Asset Quick Read installer
 
-## Setup 1.2.8
+## Setup 1.2.9
 
-Setup 1.2.8 retains the verified 1.2.6 payload with Bridge 1.1.3 for the Chinese client. Global players can import ZOD files on the website. Both installers use the same bilingual status and location panel. First installs can choose a drive. Upgrades keep the existing location. Copy path returns the full path even when the label is shortened. [Release files](https://github.com/Fizz-McBubble/soda-terminal-asset-quick-read/releases/tag/v1.2.8)
+Setup accepts verified installations of 1.2.7 and 1.2.8 and keeps Bridge 1.1.3. If GitHub downloads time out, use the ZIP link in Report issue, leave the file unopened with its original name beside the installer, then retry. Setup checks the archive and each required entry against [the pinned source](../protocol-source.json). Earlier builds do not read that ZIP.
+
+## Setup 1.2.7
+
+Setup 1.2.7 retains the verified 1.2.6 payload with Bridge 1.1.3 for the Chinese client. Global players can import ZOD files on the website. Both installers use the same bilingual status and location panel. First installs can choose a drive. Upgrades keep the existing location. Copy path returns the full path even when the label is shortened. [Release files](https://github.com/Fizz-McBubble/soda-terminal-asset-quick-read/releases/tag/v1.2.7)
 
 ## Setup and recovery
 
@@ -12,7 +16,7 @@ Windows setup, uninstall and installer feedback support Simplified Chinese and E
 
 Setup 1.2.5 reuses the verified 1.2.4 payload, including Bridge 1.1.2 and its protocol data pins. The new history entry lets Setup match an existing 1.2.4 service against its exact executable and DLL. The reused Bridge is built from the [original 1.2.4 release source](https://github.com/Fizz-McBubble/soda-terminal-asset-quick-read/releases/tag/v1.2.4). The new Setup recognizes the exact Bridge in the installed 1.2.5 directory through the existing identity and health check.
 
-For Setup 1.2.8, use `Build-AssetQuickReadInstaller.ps1 -ReusePublishedPayloadDirectory <verified-1.2.6-build-root> -NsisPath <pinned-makensis.exe> -RunTests` with the normal build arguments. The reuse root contains the original catalog and `setup/payload/asset-quick-read.zip`. Set `SODA_ASSET_QUICK_READ_PREVIOUS_PACKAGE` to the same root for the isolated upgrade and registration-failure rollback checks.
+For Setup 1.2.7, use `Build-AssetQuickReadInstaller.ps1 -ReusePublishedPayloadDirectory <verified-1.2.6-build-root> -NsisPath <pinned-makensis.exe> -RunTests` with the normal build arguments. The reuse root contains the original catalog and `setup/payload/asset-quick-read.zip`. Set `SODA_ASSET_QUICK_READ_PREVIOUS_PACKAGE` to the same root for the isolated upgrade and registration-failure rollback checks.
 
 
 ## Historical release 1.2.3

@@ -26,6 +26,10 @@ Section
   File /oname=Soda.AssetQuickRead.Setup.exe "${INNER_EXE}"
   ${GetParameters} $0
   StrCpy $8 '"$PLUGINSDIR\Soda.AssetQuickRead.Setup.exe" $0'
+  ; The inner process runs from a temporary folder. Pass only the outer folder,
+  ; scoped to this process, for an optional hash-pinned upstream archive.
+  StrCpy $9 "$EXEDIR"
+  System::Call 'kernel32::SetEnvironmentVariableW(w "SODA_ASSET_SETUP_DIRECTORY", w r9) i.r3'
   System::Alloc 68
   Pop $1
   System::Call '*$1(i 68)'

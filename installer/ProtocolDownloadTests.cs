@@ -177,6 +177,15 @@ internal static class ProtocolDownloadTests
         if (archiveBytes is not null)
         {
             Check(archiveBytes.Length == (int)ProtocolDownload.ArchiveSize, "archive_file_exact_size");
+            var beside = Path.Combine(root, ProtocolDownload.ArchiveFileName);
+            Check(ProtocolDownload.ReadLocalArchive(root, default) is null, "absent_zip_falls_through");
+            File.WriteAllBytes(beside, new byte[archiveBytes.Length]);
+            Check(ProtocolDownload.ReadLocalArchive(root, default) is null, "modified_zip_falls_through");
+            File.WriteAllBytes(beside, archiveBytes);
+            var verifiedZip = ProtocolDownload.ReadLocalArchive(root, default);
+            Check(verifiedZip is not null, "verified_adjacent_zip");
+            using (var local = ProtocolFallbackScope.ExtractAndVerifyEntry(verifiedZip!, pin, default))
+                Check(local.ToArray().SequenceEqual(bytes), "local_manifest_verified");
 
             // 1. Raw + contents bounded failures, then verified archive fallback success
             var archiveSeen = new List<string>();
@@ -292,7 +301,14 @@ internal static class ProtocolDownloadTests
             }
         }
 
-        foreach (var version in InstallRegistration.PublishedVersions)
+        foreach (var version in new[] { "1.2.7", "1.2.8" })
+        {
+            var published = AssetUninstall.PublishedCatalog(version);
+            Check(InstallRegistration.PublishedVersions.Contains(version) && InstallRegistration.OldPin(version)?.Length == 64 &&
+                published.Version == version && published.Files.SequenceEqual(AssetUninstall.PublishedCatalog("1.2.6").Files),
+                "published_" + version + "_upgrade_identity");
+        }
+        foreach (var version in InstallRegistration.PublishedVersions.Prepend(InstallEngine.Version))
         {
             var oldRoot = Path.Combine(root, "reuse-" + version); var path = InstallEngine.Safe(Path.Combine(oldRoot, "versions", version), pin.Path);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllBytes(path, bytes);

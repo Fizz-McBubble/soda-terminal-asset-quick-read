@@ -12,7 +12,35 @@ internal static class ProtocolDownload
     internal static string ArchiveUrl => $"https://codeload.github.com/{Origin.Repository}/zip/{Origin.Commit}";
     internal static string ArchiveSha256 => Origin.ArchiveHash;
     internal static long ArchiveSize => Origin.ArchiveSize;
-    internal static string ArchiveZipPrefix => Origin.Repository.Split('/')[1] + "-" + Origin.Commit + "/assets/";
+    private static string ArchiveName => Origin.Repository.Split('/')[1] + "-" + Origin.Commit;
+    internal static string ArchiveFileName => ArchiveName + ".zip";
+    internal static string ArchiveZipPrefix => ArchiveName + "/assets/";
+
+    // Optional offline recovery. Never enumerate Downloads or extract arbitrary files.
+    internal static byte[]? ReadLocalArchive(string? directory, CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory) ||
+            directory.Length < 3 || !char.IsAsciiLetter(directory[0]) || directory[1] != ':') return null;
+        try
+        {
+            if (new DriveInfo(directory[..3]).DriveType is not (DriveType.Fixed or DriveType.Removable)) return null;
+            var path = Path.Combine(directory, ArchiveFileName);
+            InstallEngine.NoLinks(path);
+            if (!File.Exists(path)) return null;
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (file.Length != ArchiveSize) return null;
+            var bytes = new byte[checked((int)ArchiveSize)];
+            file.ReadExactly(bytes);
+            cancellation.ThrowIfCancellationRequested();
+            return string.Equals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),
+                ArchiveSha256, StringComparison.OrdinalIgnoreCase) ? bytes : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null; // A missing or unusable optional archive never disables online recovery.
+        }
+    }
     static ProtocolDownload()
     {
         using var source = typeof(ProtocolDownload).Assembly.GetManifestResourceStream("protocol-source.json")
