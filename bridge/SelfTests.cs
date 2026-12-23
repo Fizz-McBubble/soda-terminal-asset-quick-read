@@ -13,10 +13,16 @@ internal static class SelfTests
     private static void Check(bool value, string name) { if (!value) throw new Exception("test_failed:" + name); checks++; }
     private static async Task Refuses(Func<Task> action, int status, string name)
     { try { await action(); } catch (ApiFault e) { Check(e.Status == status, name); return; } throw new Exception("test_did_not_refuse:" + name); }
-    internal static object Fixture(string status = "response_semantics_unverified", bool all = true, object[]? issues = null, string stopReason = "load_responses_observed") => new
+    internal static object Fixture(string status = "response_semantics_unverified", bool all = true, object[]? issues = null, string stopReason = "load_responses_observed", string region = "CN", string? mode = null, string? decodedSeedLabel = null) => new
     {
         schema = "soda-asset-snapshot-probe/v1", status, stop_reason = stopReason,
-        source = new { requested_game_region = "CN", game_account_identity = "not_collected_or_verified" },
+        source = new
+        {
+            requested_game_region = region,
+            mode = mode ?? (region == "CN" ? "live_copy_only_client_cn_configuration_candidate" : "live_copy_only"),
+            decoded_seed_label = decodedSeedLabel ?? (region == "CN" ? "CN-public-dispatch-candidate" : region),
+            game_account_identity = "not_collected_or_verified"
+        },
         coverage = new { disc_load_received = all, engine_load_received = true, agent_load_received = true },
         counts = new { discs = 0, engines = 0, agents = 0 }, assets = new { discs = Array.Empty<object>(), engines = Array.Empty<object>(), agents = Array.Empty<object>() },
         issues = issues ?? [], account_write_enabled = false, raw_traffic_saved = false, ready_for_account_import = false,
@@ -123,6 +129,18 @@ internal static class SelfTests
             var pair = (await service.Dispatch("POST", "/connect", Origin, null, Empty)).Body;
             var token = JsonSerializer.SerializeToElement(pair, Program.Json).GetProperty("token").GetString()!; var auth = "Bearer " + token;
             Check(token.Length == 64, "token_entropy");
+            await Refuses(() => service.Dispatch("POST", "/client-edition", Origin, null, Empty), 401, "edition_requires_pairing");
+            await Refuses(() => service.Dispatch("POST", "/client-edition", Origin, auth, Empty), 400, "edition_requires_input");
+            var editionBody = JsonSerializer.SerializeToUtf8Bytes(new { clientDirectory = client }, Program.Json);
+            var edition = await service.Dispatch("POST", "/client-edition", Origin, auth, editionBody);
+            var label = JsonSerializer.SerializeToElement(edition.Body, Program.Json);
+            Check(edition.Status == 200 && label.GetProperty("edition").GetString() == "unknown" &&
+                !label.TryGetProperty("clientDirectory", out _), "edition_never_echoes_path");
+            (string, string)[] installs = [("nap_cn", @"D:\games\Game"), ("nap_global", @"F:\games\Game")];
+            Check(ClientEdition.Match("d:/GAMES/Game/", installs) == "cn" &&
+                ClientEdition.Match(@"F:\games\Game", installs) == "global", "edition_exact_path_match");
+            Check(ClientEdition.Match(@"D:\games\Game-old", installs) == "unknown" &&
+                ClientEdition.Match(@"F:\games\Game", [.. installs, ("nap_cn", @"F:\games\Game")]) == "unknown", "edition_no_guess");
             await Refuses(() => service.Dispatch("POST", "/jobs", Origin, null, Empty), 401, "auth_required");
             await Refuses(() => service.Dispatch("POST", "/jobs", "https://sodaterminal.com", auth, Empty), 401, "token_origin_bound");
             await Refuses(() => service.Dispatch("POST", "/jobs", Origin, auth, Empty), 400, "explicit_risk_required");
@@ -142,10 +160,24 @@ internal static class SelfTests
             var dir = Security.JobDirectory(id, Path.Combine(root, "jobs"));
             var progress = CaptureWorker.OnStderr("status:cn_public_metadata_derived", new("starting", "public_metadata", null));
             Check(progress.State == "starting" && progress.ReadyAt is null, "metadata_no_timer");
+            var globalProgress = CaptureWorker.OnStderr("status:global_pinned_metadata_ready", new("starting", "public_metadata", null));
+            Check(globalProgress.State == "starting" && globalProgress.Phase == "driver" && globalProgress.ReadyAt is null, "global_metadata_no_timer");
             progress = CaptureWorker.OnStderr("status:waiting_for_normal_game_login", progress);
             Check(progress.State == "capturing" && progress.ReadyAt is not null, "driver_ready_timer");
             Check(CaptureWorker.OnStderr("secret UID or seed=arbitrary", progress) == progress, "stderr_private_discarded");
             Check(CaptureWorker.OnStderr("error:C:\\private\\account", progress) == progress, "unsafe_error_discarded");
+            foreach (var region in new[] { "America", "Asia", "Europe", "TW,HK,MO" })
+            {
+                var regionalFile = Path.Combine(root, "global-" + region.Replace(",", "_") + ".json");
+                Security.WriteNew(regionalFile, Fixture(region: region));
+                Check(CaptureWorker.Finish(2, progress, regionalFile, false).State == "received", "global_region_accepted_" + region);
+            }
+            var unresolvedGlobal = Path.Combine(root, "global-unresolved.json");
+            Security.WriteNew(unresolvedGlobal, Fixture(region: "Global", decodedSeedLabel: "Global"));
+            Check(CaptureWorker.Finish(2, progress, unresolvedGlobal, false).State == "error", "unresolved_global_rejected");
+            var mismatchedGlobal = Path.Combine(root, "global-mismatch.json");
+            Security.WriteNew(mismatchedGlobal, Fixture(region: "Asia", decodedSeedLabel: "America"));
+            Check(CaptureWorker.Finish(2, progress, mismatchedGlobal, false).State == "error", "mismatched_global_seed_rejected");
             var output = Path.Combine(dir, "asset-snapshot.json"); Security.WriteNew(output, Fixture());
             var final = CaptureWorker.Finish(2, progress, output, false); Check(final.State == "received" && final.Code == "response_semantics_unverified", "exit2_candidate_preserved");
             Check(CaptureWorker.Finish(2, progress, output, true).State == "stopped", "cancel_blocks_candidate");

@@ -40,7 +40,7 @@ internal sealed class BridgeService(IWorkerLauncher launcher, string? testRoot =
         if (method is not ("GET" or "POST")) throw new ApiFault(405, "method_rejected");
         if (path.Contains('?') || path.Contains('%')) throw new ApiFault(400, "query_or_encoding_rejected");
         if (origin is not null && !Security.ValidOrigin(origin)) throw new ApiFault(403, "origin_rejected");
-        if (method == "GET" && path == "/health") return new(200, new { service = "soda-asset-quick-read", version = LaunchIdentity.Version, protocolVersion = 1, capabilities = new[] { "asset_snapshot", "explicit_uac_start", "cancel" }, state = "idle" });
+        if (method == "GET" && path == "/health") return new(200, new { service = "soda-asset-quick-read", version = LaunchIdentity.Version, protocolVersion = 1, capabilities = new[] { "asset_snapshot", "explicit_uac_start", "cancel", "client_edition", "global_regions" }, state = "idle" });
         if (!Security.ValidOrigin(origin)) throw new ApiFault(403, "origin_required");
         if (method == "POST" && path == "/connect")
         {
@@ -56,6 +56,15 @@ internal sealed class BridgeService(IWorkerLauncher launcher, string? testRoot =
             return new(200, new { token, version = LaunchIdentity.Version, expiresAt = expiry });
         }
         var owner = Authenticate(origin!, authorization);
+        if (method == "POST" && path == "/client-edition")
+        {
+            // Return one coarse label only. No filesystem probes, game access, job or elevation.
+            var request = Security.ParseObject(body, "clientDirectory");
+            if (!request.TryGetProperty("clientDirectory", out var input) || input.ValueKind != JsonValueKind.String)
+                throw new ApiFault(400, "client_directory_required");
+            var edition = ClientEdition.Identify(input.GetString());
+            return new(200, new { edition, liveSupported = edition switch { "cn" => true, "global" => true, _ => (bool?)null } });
+        }
         if (method == "POST" && path == "/jobs")
         {
             var payload = Security.ParseObject(body, "clientDirectory", "targetAccountId", "riskAcknowledged");

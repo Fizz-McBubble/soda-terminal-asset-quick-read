@@ -9,8 +9,8 @@ internal interface IRegistration { void Preflight(string executable) { } void Ap
 
 internal static class InstallEngine
 {
-    internal const string Version = "1.2.9";
-    internal const string BridgeVersion = "1.1.3";
+    internal const string Version = "1.3.0";
+    internal const string BridgeVersion = "1.1.4";
     internal static Soda.Installation.ManagedInstallLocation Location { get; } = new(Soda.Installation.ManagedInstallLocation.QuickRead);
     internal static string DefaultRoot => Location.Root;
     internal static string Digest(string file) { using var stream = File.OpenRead(file); return Convert.ToHexString(SHA256.HashData(stream)); }

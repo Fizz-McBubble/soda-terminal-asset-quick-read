@@ -5,6 +5,16 @@ internal sealed record Candidate(JsonElement Document, string Sha256, DateTimeOf
 internal static class Snapshot
 {
     internal const int MaxBytes = 16 * 1024 * 1024;
+    private static bool ValidSourceRegion(JsonElement source)
+    {
+        if (!source.TryGetProperty("requested_game_region", out var regionEl) || regionEl.ValueKind != JsonValueKind.String) return false;
+        var region = regionEl.GetString();
+        if (region == "CN") return true;
+        if (region is not ("America" or "Asia" or "Europe" or "TW,HK,MO")) return false;
+        // Global live snapshots must prove the exact server via the cryptographically matched XOR seed label.
+        return source.TryGetProperty("mode", out var modeEl) && modeEl.GetString() == "live_copy_only" &&
+               source.TryGetProperty("decoded_seed_label", out var labelEl) && labelEl.GetString() == region;
+    }
     internal static Candidate Read(string file)
     {
         Security.RejectLinks(file);
@@ -39,7 +49,7 @@ internal static class Snapshot
                 if (root.GetProperty(flag).ValueKind != JsonValueKind.False) throw new ApiFault(409, "candidate_safety_flags_invalid", evidence.Status, evidence.IssueCount);
             if (root.GetProperty("response_status_semantics_verified").ValueKind is not (JsonValueKind.True or JsonValueKind.False)) throw new ApiFault(409, "candidate_semantics_invalid", evidence.Status, evidence.IssueCount);
             var source = root.GetProperty("source");
-            if (source.GetProperty("requested_game_region").GetString() != "CN" || source.GetProperty("game_account_identity").GetString() != "not_collected_or_verified") throw new ApiFault(409, "candidate_source_invalid", evidence.Status, evidence.IssueCount);
+            if (!ValidSourceRegion(source) || source.GetProperty("game_account_identity").GetString() != "not_collected_or_verified") throw new ApiFault(409, "candidate_source_invalid", evidence.Status, evidence.IssueCount);
             var assets = root.GetProperty("assets"); var counts = root.GetProperty("counts");
             foreach (var category in new[] { "discs", "engines", "agents" })
                 if (assets.GetProperty(category).ValueKind != JsonValueKind.Array || !counts.GetProperty(category).TryGetInt32(out var amount) || amount < 0 || amount != assets.GetProperty(category).GetArrayLength()) throw new ApiFault(409, "candidate_counts_invalid", evidence.Status, evidence.IssueCount);

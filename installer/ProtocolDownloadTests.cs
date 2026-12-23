@@ -301,7 +301,7 @@ internal static class ProtocolDownloadTests
             }
         }
 
-        foreach (var version in new[] { "1.2.7", "1.2.8" })
+        foreach (var version in new[] { "1.2.7", "1.2.8", "1.2.9" })
         {
             var published = AssetUninstall.PublishedCatalog(version);
             Check(InstallRegistration.PublishedVersions.Contains(version) && InstallRegistration.OldPin(version)?.Length == 64 &&

@@ -108,7 +108,7 @@ internal static class ServiceReadiness
         "1.2.0" => "1.1.0",
         "1.2.1" or "1.2.2" or "1.2.3" => "1.1.1",
         "1.2.4" or "1.2.5" => "1.1.2",
-        "1.2.6" or "1.2.7" or "1.2.8" => "1.1.3",
+        "1.2.6" or "1.2.7" or "1.2.8" or "1.2.9" => "1.1.3",
         _ => null
     };
     // The published 1.1.0 package contains component 1.0.6 bytes, but its

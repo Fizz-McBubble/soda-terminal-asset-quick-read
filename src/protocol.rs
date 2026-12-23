@@ -31,6 +31,10 @@ pub fn pinned_cn_client_version() -> String {
     format!("CNPRODWin{}.0", pinned_protocol_version())
 }
 
+pub fn pinned_global_client_version() -> String {
+    format!("OSPRODWin{}.0", pinned_protocol_version())
+}
+
 fn manifest_version(bytes: &[u8], expected_hash: &str) -> Result<String, &'static str> {
     if hash_bytes(bytes) != expected_hash {
         return Err("protocol_manifest_hash_mismatch");
@@ -147,6 +151,7 @@ mod tests {
     fn client_version_follows_the_actual_reviewed_protocol_manifest() {
         assert_eq!(pinned_protocol_version(), "3.4");
         assert_eq!(pinned_cn_client_version(), "CNPRODWin3.4.0");
+        assert_eq!(pinned_global_client_version(), "OSPRODWin3.4.0");
     }
 
     #[test]

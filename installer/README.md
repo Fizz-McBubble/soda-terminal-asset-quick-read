@@ -1,5 +1,9 @@
 # Independent Asset Quick Read installer
 
+## Setup 1.3.0
+
+Setup 1.3.0 bundles Bridge 1.1.4 and the updated 3.4 capture runtime supporting both CN and Global Windows clients (`America`, `Asia`, `Europe`, `TW,HK,MO`). Client edition is inspected locally from `resources.assets`; Global reading uses the four pinned `datamine.json` region seeds with zero extra HTTP requests and resolves the exact region from the matched login handshake. Upgrade and uninstall recognize verified installations through 1.2.9.
+
 ## Setup 1.2.9
 
 Setup accepts verified installations of 1.2.7 and 1.2.8 and keeps Bridge 1.1.3. If GitHub downloads time out, use the ZIP link in Report issue, leave the file unopened with its original name beside the installer, then retry. Setup checks the archive and each required entry against [the pinned source](../protocol-source.json). Earlier builds do not read that ZIP.

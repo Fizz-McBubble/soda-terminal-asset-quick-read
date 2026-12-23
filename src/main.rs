@@ -214,7 +214,55 @@ fn run(cli: Cli) -> Result<u8, String> {
         } => {
             ensure_new_output(&out)?;
             let mut pipelines = candidates(&data, seed_label.as_deref())?;
-            let metadata = if cn_public_bootstrap || client_resources.is_some() {
+            let (effective_region, metadata) = if game_region == "Auto" {
+                let input = client_resources
+                    .as_deref()
+                    .ok_or("client_resource_input_rejected")?;
+                let (edition, _, fields) =
+                    client_dispatch::inspect_client_edition(input).into_parts();
+                match edition {
+                    Some(client_dispatch::ClientEdition::Cn) => {
+                        soda_asset_capture::protocol::verify_driver_files(&directory)?;
+                        match cn_dispatch::fetch_client_configuration(input) {
+                            Ok(bootstrap) => {
+                                let (pipeline, receipt) = bootstrap.into_pipeline(&data);
+                                pipelines.push(pipeline);
+                                eprintln!("status:cn_public_metadata_derived");
+                                ("CN".to_owned(), Some(receipt))
+                            }
+                            Err(failure) => {
+                                println!(
+                                    "{}",
+                                    serde_json::json!({
+                                        "phase":"public_metadata", "status":failure.code,
+                                        "public_metadata":failure.receipt, "liveCaptureStarted":false,
+                                        "rawTrafficSaved":false, "accountWriteEnabled":false
+                                    })
+                                );
+                                return Err(failure.code.into());
+                            }
+                        }
+                    }
+                    Some(client_dispatch::ClientEdition::Global) => {
+                        // All 4 Global 3.4 XOR seeds are pinned locally in datamine.json.
+                        // Zero HTTP bootstrap requests are needed; handshake verifies the exact server.
+                        soda_asset_capture::protocol::verify_driver_files(&directory)?;
+                        eprintln!("status:global_pinned_metadata_ready");
+                        ("Global".to_owned(), None)
+                    }
+                    None => {
+                        println!(
+                            "{}",
+                            serde_json::json!({
+                                "phase":"public_metadata", "status":fields.status,
+                                "client_resource_fields":fields, "liveCaptureStarted":false,
+                                "rawTrafficSaved":false, "accountWriteEnabled":false
+                            })
+                        );
+                        return Err(fields.status.into());
+                    }
+                }
+            } else if cn_public_bootstrap || client_resources.is_some() {
                 if game_region != "CN" {
                     return Err("public_cn_bootstrap_requires_cn_region".into());
                 }
@@ -228,7 +276,7 @@ fn run(cli: Cli) -> Result<u8, String> {
                         let (pipeline, receipt) = bootstrap.into_pipeline(&data);
                         pipelines.push(pipeline);
                         eprintln!("status:cn_public_metadata_derived");
-                        Some(receipt)
+                        (game_region, Some(receipt))
                     }
                     Err(failure) => {
                         println!(
@@ -243,12 +291,12 @@ fn run(cli: Cli) -> Result<u8, String> {
                     }
                 }
             } else {
-                None
+                (game_region, None)
             };
             let context = RunContext {
                 started: Instant::now(),
                 started_unix: unix_seconds(),
-                game_region,
+                game_region: effective_region,
                 account_label,
                 mode: if metadata
                     .as_ref()

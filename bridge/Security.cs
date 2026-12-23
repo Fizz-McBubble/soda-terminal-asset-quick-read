@@ -11,7 +11,7 @@ internal static class Security
     internal static bool ValidOrigin(string? origin) => origin is not null && Origins.Contains(origin, StringComparer.Ordinal);
     internal static readonly Dictionary<string, string> Pinned = new(StringComparer.Ordinal)
     {
-        ["soda-asset-capture.exe"] = "F9AACC46398936FBCB52BCDDF459B8C5612A41F1A32ED9938289A44F493A3114",
+        ["soda-asset-capture.exe"] = "2FC9CB2C346715AD062FC99550CFB410A1C68E5933E6ED1D194692FCB719267B",
         ["WinDivert.dll"] = "C1E060EE19444A259B2162F8AF0F3FE8C4428A1C6F694DCE20DE194AC8D7D9A2",
         ["WinDivert64.sys"] = "8DA085332782708D8767BCACE5327A6EC7283C17CFB85E40B03CD2323A90DDC2",
         ["assets/manifest.json"] = "51E8ABAE32626D5AF04D73E5BA322EC828A68381DECD846203CA5762EC1F9433",

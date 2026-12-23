@@ -80,6 +80,19 @@ pub struct RunContext {
     pub mode: String,
 }
 
+const GLOBAL_SEED_REGIONS: [&str; 4] = ["America", "Asia", "Europe", "TW,HK,MO"];
+
+fn resolved_game_region(requested: String, decoded_seed_label: Option<&str>) -> String {
+    if matches!(requested.as_str(), "Global" | "Auto") {
+        if let Some(label) = decoded_seed_label {
+            if GLOBAL_SEED_REGIONS.contains(&label) {
+                return label.to_owned();
+            }
+        }
+    }
+    requested
+}
+
 pub fn finalize(
     mut pipelines: Vec<Pipeline<'_>>,
     selected: Option<usize>,
@@ -97,12 +110,13 @@ pub fn finalize(
     let index = selected.unwrap_or(0);
     let mut chosen = pipelines.swap_remove(index);
     let seed_label = selected.map(|_| chosen.seed_label.clone());
+    let effective_region = resolved_game_region(context.game_region, seed_label.as_deref());
     chosen.finalize_transport();
     validate_snapshot(&mut chosen.state);
     let source = Source {
         upstream_commit: UPSTREAM_COMMIT,
         protocol_version: pinned_protocol_version().into(),
-        requested_game_region: context.game_region,
+        requested_game_region: effective_region,
         decoded_seed_label: seed_label,
         account_label: context.account_label,
         game_account_identity: "not_collected_or_verified",
@@ -178,6 +192,21 @@ pub struct Replay {
 mod tests {
     use super::*;
     use crate::types::{DiscRecord, LoadRecords, Presence, ScalarObservation};
+
+    #[test]
+    fn auto_and_global_region_resolve_from_cryptographically_matched_seed_only() {
+        assert_eq!(resolved_game_region("Global".into(), Some("Asia")), "Asia");
+        assert_eq!(
+            resolved_game_region("Auto".into(), Some("TW,HK,MO")),
+            "TW,HK,MO"
+        );
+        assert_eq!(resolved_game_region("Global".into(), None), "Global");
+        assert_eq!(
+            resolved_game_region("Global".into(), Some("CN-public-dispatch-candidate")),
+            "Global"
+        );
+        assert_eq!(resolved_game_region("CN".into(), Some("Asia")), "CN");
+    }
 
     #[test]
     fn receive_failure_preserves_partial_observations_and_blocks_import() {

@@ -11,7 +11,7 @@ internal static class CaptureWorker
     internal static Progress OnStderr(string line, Progress previous)
     {
         if (previous.State == "error" && !line.StartsWith("error:", StringComparison.Ordinal)) return previous;
-        if (line == "status:cn_public_metadata_derived") return new("starting", "driver", null);
+        if (line is "status:cn_public_metadata_derived" or "status:global_pinned_metadata_ready") return new("starting", "driver", null);
         // The pinned Rust emits this only after Capture::open succeeds; bootstrap is excluded from this clock.
         if (line == "status:waiting_for_normal_game_login") return new("capturing", "capture", null, DateTimeOffset.UtcNow);
         if (line == "status:login_handshake_observed") return previous;
@@ -81,7 +81,7 @@ internal static class CaptureWorker
             current = new("starting", "public_metadata", null); WriteProgress(directory, current);
             if (!ParentAlive(request) || Cancelled(directory)) { WriteProgress(directory, new("stopped", "cancel", "cancelled")); return 0; }
             var info = new ProcessStartInfo(Path.Combine(Security.RuntimeDirectory, "soda-asset-capture.exe")) { WorkingDirectory = Security.RuntimeDirectory, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (var arg in new[] { "capture", "--seconds", "180", "--client-resources", Path.Combine(client, "ZenlessZoneZero_Data", "resources.assets"), "--out", output, "--game-region", "CN", "--account-label", "本地验证" }) info.ArgumentList.Add(arg);
+            foreach (var arg in new[] { "capture", "--seconds", "180", "--client-resources", Path.Combine(client, "ZenlessZoneZero_Data", "resources.assets"), "--out", output, "--game-region", "Auto", "--account-label", "本地验证" }) info.ArgumentList.Add(arg);
             try { child = Process.Start(info) ?? throw new ApiFault(500, "capture_child_start_failed"); }
             catch (System.ComponentModel.Win32Exception error)
             {
