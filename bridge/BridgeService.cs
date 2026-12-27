@@ -18,7 +18,7 @@ internal sealed class ElevatedLauncher : IWorkerLauncher
 internal sealed record Pairing(string Origin, DateTimeOffset ExpiresAt);
 internal sealed record WorkerRequest(string ClientDirectory, int ParentProcessId, long ParentStartTicks);
 internal sealed record SafeCounts(int Discs = 0, int Engines = 0, int Agents = 0);
-internal sealed record Progress(string State, string Phase, string? Code, DateTimeOffset? ReadyAt = null, SafeCounts? Counts = null, uint? NativeErrorCode = null, uint? ChildExitCode = null, string? CandidateStatus = null, int? CandidateIssueCount = null);
+internal sealed record Progress(string State, string Phase, string? Code, DateTimeOffset? ReadyAt = null, SafeCounts? Counts = null, uint? NativeErrorCode = null, uint? ChildExitCode = null, string? CandidateStatus = null, int? CandidateIssueCount = null, string? CandidateIssueGroup = null);
 internal sealed class Job(Guid id, string owner, string target, string directory)
 {
     internal readonly Guid Id = id;
@@ -161,7 +161,7 @@ internal sealed class BridgeService(IWorkerLauncher launcher, string? testRoot =
         catch (ApiFault e)
         {
             job.Progress = parsedProgress is { } received
-                ? new("error", "validation", e.Code, received.ReadyAt, NativeErrorCode: received.NativeErrorCode, ChildExitCode: received.ChildExitCode, CandidateStatus: e.CandidateStatus, CandidateIssueCount: e.CandidateIssueCount)
+                ? new("error", "validation", e.Code, received.ReadyAt, NativeErrorCode: received.NativeErrorCode, ChildExitCode: received.ChildExitCode, CandidateStatus: e.CandidateStatus, CandidateIssueCount: e.CandidateIssueCount, CandidateIssueGroup: e.CandidateIssueGroup)
                 : new("error", "validation", e.Code);
         }
         catch
@@ -176,7 +176,7 @@ internal sealed class BridgeService(IWorkerLauncher launcher, string? testRoot =
         var ready = job.Progress.ReadyAt;
         var diagnostics = job.Progress.NativeErrorCode is null && job.Progress.ChildExitCode is null && job.Progress.CandidateStatus is null && job.Progress.CandidateIssueCount is null
             ? null
-            : new CaptureDiagnostics(job.Progress.NativeErrorCode, job.Progress.ChildExitCode, job.Progress.CandidateStatus, job.Progress.CandidateIssueCount);
+            : new CaptureDiagnostics(job.Progress.NativeErrorCode, job.Progress.ChildExitCode, job.Progress.CandidateStatus, job.Progress.CandidateIssueCount, job.Progress.CandidateIssueGroup);
         return new { jobId = job.Id, targetAccountId = job.Target, state = job.Progress.State, phase = job.Progress.Phase, code = job.Progress.Code, startedAt = job.StartedAt, readyAt = ready, deadline = ready?.AddSeconds(180), remainingSeconds = ready is null ? (int?)null : Math.Max(0, (int)Math.Ceiling((ready.Value.AddSeconds(180) - DateTimeOffset.UtcNow).TotalSeconds)), counts = job.Progress.Counts ?? new SafeCounts(), diagnostics, candidateAvailable = !job.Cancelled && job.Progress.State == "received" };
     }
     private static void Cancel(Job job)

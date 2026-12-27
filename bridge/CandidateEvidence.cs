@@ -3,14 +3,6 @@ namespace Soda.AssetQuickRead;
 
 internal sealed record CandidateEvidence(string Status, int? IssueCount);
 
-internal enum CandidateIssueClass
-{
-    None,
-    FieldInvalid,
-    IdentityIntegrity,
-    Generic
-}
-
 internal static class CandidateEvidenceRules
 {
     internal const int MaxIssueCount = 100;
@@ -19,14 +11,24 @@ internal static class CandidateEvidenceRules
         "response_status_mapping_unverified", "missing_catalog_id", "invalid_slot", "out_of_range",
         "too_many_substats"
     };
-    private static readonly HashSet<string> IdentityIntegrityCodes = new(StringComparer.Ordinal) {
-        "missing_or_duplicate_instance_id", "missing_or_duplicate_agent_id",
-        "missing_or_shared_engine_reference", "missing_or_shared_disc_reference",
-        "invalid_or_duplicate_equipped_slot", "equipped_slot_mismatch",
-        "repeated_load_requires_scope_review", "handshake_not_observed",
-        "transport_or_decode_incomplete", "capture_direction_conflicts",
-        "capture_ip_packets_rejected", "capture_receive_failed", "capture_timer_failed",
-        "ambiguous_session_seed"
+    // Only this closed set of groups can leave the validator. Never copy
+    // issue text, asset names, identifiers or source fields into diagnostics.
+    private static readonly Dictionary<string, string> IssueGroups = new(StringComparer.Ordinal)
+    {
+        ["missing_or_duplicate_instance_id"] = "item_identity",
+        ["missing_or_duplicate_agent_id"] = "agent_identity",
+        ["missing_or_shared_engine_reference"] = "engine_reference",
+        ["missing_or_shared_disc_reference"] = "disc_reference",
+        ["invalid_or_duplicate_equipped_slot"] = "equipped_slot",
+        ["equipped_slot_mismatch"] = "equipped_slot",
+        ["repeated_load_requires_scope_review"] = "repeated_load",
+        ["handshake_not_observed"] = "session",
+        ["ambiguous_session_seed"] = "session",
+        ["transport_or_decode_incomplete"] = "incomplete",
+        ["capture_direction_conflicts"] = "incomplete",
+        ["capture_ip_packets_rejected"] = "incomplete",
+        ["capture_receive_failed"] = "incomplete",
+        ["capture_timer_failed"] = "incomplete",
     };
     internal static readonly string[] Statuses = [
         "validation_failed",
@@ -57,24 +59,32 @@ internal static class CandidateEvidenceRules
     internal static bool SafeIssueCount(string? status, int? issueCount) =>
         issueCount is null || (status is not null && issueCount is >= 0 and <= MaxIssueCount);
 
-    internal static CandidateIssueClass IssueClass(JsonElement root)
+    internal static bool ValidGroup(Progress progress) =>
+        progress.CandidateIssueGroup is null ||
+        (progress is { State: "error", Phase: "validation", Code: "candidate_validation_issues",
+            CandidateStatus: "validation_failed", CandidateIssueCount: > 0 and <= MaxIssueCount }
+        && (progress.CandidateIssueGroup == "multiple"
+            ? progress.CandidateIssueCount > 1
+            : IssueGroups.ContainsValue(progress.CandidateIssueGroup)));
+
+    internal static (string Code, string? Group) ClassifyIssues(JsonElement issues)
     {
-        if (!root.TryGetProperty("issues", out var issues) || issues.ValueKind != JsonValueKind.Array || issues.GetArrayLength() == 0)
-            return CandidateIssueClass.None;
-        var field = false; var identity = false;
+        const string validation = "candidate_validation_issues";
+        if (issues.GetArrayLength() == 0) return (validation, null);
+        string? group = null;
+        var field = false;
         foreach (var issue in issues.EnumerateArray().Take(MaxIssueCount))
         {
-            if (issue.ValueKind != JsonValueKind.Object || !issue.TryGetProperty("code", out var code) || code.ValueKind != JsonValueKind.String)
-                return CandidateIssueClass.Generic;
+            if (issue.ValueKind != JsonValueKind.Object || !issue.TryGetProperty("code", out var code) ||
+                code.ValueKind != JsonValueKind.String || issue.EnumerateObject().Count(p => p.NameEquals("code")) != 1)
+                return (validation, null);
             var value = code.GetString()!;
-            var isField = FieldInvalidCodes.Contains(value);
-            var isIdentity = IdentityIntegrityCodes.Contains(value);
-            if (!isField && !isIdentity) return CandidateIssueClass.Generic;
-            field |= isField;
-            identity |= isIdentity;
+            if (FieldInvalidCodes.Contains(value)) { field = true; continue; }
+            if (!IssueGroups.TryGetValue(value, out var current)) return (validation, null);
+            group = group is null || group == current ? current : "multiple";
         }
-        return identity ? CandidateIssueClass.IdentityIntegrity
-            : field ? CandidateIssueClass.FieldInvalid
-            : CandidateIssueClass.None;
+        if (group is null) return ("candidate_schema_invalid", null);
+        if (issues.GetArrayLength() > MaxIssueCount) return (validation, null);
+        return (validation, field ? "multiple" : group);
     }
 }

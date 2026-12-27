@@ -118,7 +118,7 @@ internal static class AssetUninstall
         // The published 1.2.5 wrapper reused the complete 1.2.4 payload byte for byte.
         "1.2.7" or "1.2.8" or "1.2.9" => Published12Catalog("1.2.6") with { Version = version },
         "1.2.5" => Published12Catalog("1.2.4") with { Version = version },
-        "1.2.0" or "1.2.1" or "1.2.2" or "1.2.3" or "1.2.4" or "1.2.6" => Published12Catalog(version),
+        "1.2.0" or "1.2.1" or "1.2.2" or "1.2.3" or "1.2.4" or "1.2.6" or "1.3.0" => Published12Catalog(version),
         _ => throw new IOException("uninstaller_version_unsupported")
     };
 

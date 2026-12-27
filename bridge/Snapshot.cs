@@ -39,10 +39,9 @@ internal static class Snapshot
             if (issues.ValueKind != JsonValueKind.Array) throw new ApiFault(409, "candidate_schema_invalid", evidence.Status, evidence.IssueCount);
             if (evidence.Status == "validation_failed" || evidence.IssueCount is > 0)
             {
-                var code = CandidateEvidenceRules.IssueClass(root) == CandidateIssueClass.FieldInvalid
-                    ? "candidate_schema_invalid"
-                    : "candidate_validation_issues";
-                throw new ApiFault(409, code, evidence.Status, evidence.IssueCount);
+                var (code, group) = CandidateEvidenceRules.ClassifyIssues(issues);
+                throw new ApiFault(409, code, evidence.Status, evidence.IssueCount,
+                    evidence.Status == "validation_failed" ? group : null);
             }
             if (schema.GetString() != "soda-asset-snapshot-probe/v1" || stopReason.GetString() != "load_responses_observed") throw new ApiFault(409, "candidate_schema_invalid", evidence.Status, evidence.IssueCount);
             foreach (var flag in new[] { "account_write_enabled", "raw_traffic_saved", "ready_for_account_import", "full_inventory_verified", "independent_inventory_total_verified" })

@@ -102,6 +102,7 @@ internal sealed partial class InstallForm : Form
         diagnostics.Record("prepare");
         var reporter = new Progress<int>(value => { if (running is null) return; progress.Indeterminate = false; progress.Value = Math.Clamp(value, 0, 100); if (value >= 100) { installationCommitted = true; cancel.Enabled = false; text.Text = NativeUi.Text("正在完成安装…", "Finishing setup…"); } });
         string? temporary = null;
+        var extractionFailed = false;
         try
         {
             if (testOperations is not null) installed = await testOperations.Install(reporter, token);
@@ -127,8 +128,15 @@ internal sealed partial class InstallForm : Form
                     await embedded.CopyToAsync(output, token); await output.FlushAsync(token);
                 }
                 else
-                    for (var attempt = 0; !File.Exists(Path.Combine(payload, "ready")); attempt++)
-                    { diagnostics.SetOperation("payload_wait"); token.ThrowIfCancellationRequested(); if (File.Exists(Path.Combine(payload, "failed")) || attempt >= 600) throw new IOException("offline_payload_unavailable"); await Task.Delay(200, token); }
+                {
+                    diagnostics.SetOperation("payload_wait");
+                    InstallEngine.NoLinks(payload);
+                    await PayloadWait.UntilReady(payload, token, () => BeginInvoke(() =>
+                    {
+                        if (!token.IsCancellationRequested && running?.Token == token)
+                            text.Text = NativeUi.Text("正在本机解压组件，请稍候…", "Unpacking components on this PC…");
+                    }));
+                }
                 installed = await Task.Run(() => InstallEngine.Install(Path.Combine(payload, "asset-quick-read.zip"), InstallEngine.ReadCatalog(), InstallEngine.DefaultRoot, new InstallRegistration(InstallEngine.DefaultRoot, diagnostics), token, ((IProgress<int>)reporter).Report, diagnostics: diagnostics), token);
             }
             finally { operation.ReleaseMutex(); }
@@ -139,8 +147,24 @@ internal sealed partial class InstallForm : Form
             uninstall.Visible = true;
             await StartInstalledService();
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { diagnostics.Record("cancelled", "installer_cancelled"); text.Text = NativeUi.Text("安装已取消，可以重新安装。", "Setup was cancelled. You can install again."); UpdateDetails(NativeUi.Text("本次新建安装文件已回滚，已有版本和读取结果保留。", "New installation files were rolled back. Existing versions and read results were kept.")); progress.Visible = false; action.Text = NativeUi.Text("重新安装", "Install again"); feedback.Visible = false; lastFeedbackReport = null; lastFeedbackUrl = null; }
-        catch (Exception error) { var code = InstallerDiagnostics.Code(error); diagnostics.CaptureFailure(error); diagnostics.Record("failed", code); ShowInstallError(code, diagnostics); }
+        catch (OperationCanceledException cancelled) when (token.IsCancellationRequested)
+        {
+            diagnostics.Record("cancelled", "installer_cancelled");
+            text.Text = NativeUi.Text("安装已取消，可以重新安装。", "Setup was cancelled. You can install again.");
+            UpdateDetails(cancelled.Data[InstallEngine.StagingInUse] is true
+                ? NativeUi.Text("部分临时文件仍被占用，已有版本和读取结果保留。", "Some temporary files are still in use. Existing versions and read results were kept.")
+                : NativeUi.Text("本次新建安装文件已回滚，已有版本和读取结果保留。", "New installation files were rolled back. Existing versions and read results were kept."));
+            progress.Visible = false; action.Text = NativeUi.Text("重新安装", "Install again");
+            feedback.Visible = false; lastFeedbackReport = null; lastFeedbackUrl = null;
+        }
+        catch (Exception error)
+        {
+            extractionFailed = error is PayloadExtractionFailed;
+            var code = InstallerDiagnostics.Code(error);
+            diagnostics.CaptureFailure(error);
+            diagnostics.Record("failed", code);
+            ShowInstallError(code, diagnostics);
+        }
         finally
         {
             try
@@ -149,7 +173,7 @@ internal sealed partial class InstallForm : Form
                 { InstallEngine.NoLinks(temporary); File.Delete(Path.Combine(temporary, "asset-quick-read.zip")); Directory.Delete(temporary); }
             }
             catch (Exception) { /* Cleanup must not replace the installation result. */ }
-            running.Dispose(); running = null; progress.Indeterminate = false; action.Visible = true; action.Enabled = true; cancel.Enabled = true; uninstall.Enabled = true; cancel.Text = NativeUi.Text("关闭", "Close");
+            running.Dispose(); running = null; progress.Indeterminate = false; action.Visible = action.Enabled = !extractionFailed; cancel.Enabled = true; uninstall.Enabled = true; cancel.Text = NativeUi.Text("关闭", "Close");
         }
     }
     private async Task SwitchOldService()

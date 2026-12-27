@@ -353,12 +353,53 @@ internal static class InstallerExperienceTests
             Check(starts == 1 && installs == 1);
             Button(form, "完成").PerformClick(); Check(form.IsDisposed && starts == 1);
         }
+        // A terminal wrapper failure cannot recover by waiting on the same
+        // marker. Keep feedback and Close available. A late archive may retry.
+        foreach (var terminal in new[] { true, false })
+        {
+            IOException reason = terminal ? new PayloadExtractionFailed() : new IOException("offline_payload_unavailable");
+            using var blocked = new InstallForm(true, operations with { Install = (_, _) => Task.FromException<string>(reason) });
+            Show(blocked); Button(blocked, "开始安装").PerformClick(); Pump(() => Has(blocked, "反馈安装问题"));
+            Check(Button(blocked, "重试").Visible == !terminal && Has(blocked, "重试") == !terminal && Has(blocked, "关闭"));
+            Button(blocked, "关闭").PerformClick(); Check(blocked.IsDisposed);
+        }
         using (var form = new InstallForm(true, operations with { Install = async (_, token) => { await Task.Delay(Timeout.Infinite, token); return "unreachable"; } }))
         {
             Show(form); Button(form, "开始安装").PerformClick(); Pump(() => Has(form, "取消"));
             Button(form, "取消").PerformClick(); Pump(() => Has(form, "重新安装"));
             Check(protocol.Value is null && store.Value is null);
             Button(form, "关闭").PerformClick(); Check(form.IsDisposed);
+        }
+        {
+            var lockedRoot = Path.Combine(baseRoot, "exclusive-cancel");
+            var lockedEntries = new InstallRegistration(lockedRoot,
+                new UserRegistration(new ProtocolStore(), Path.Combine(lockedRoot, "start-menu", "quick-read.url")),
+                new UninstallStore(), () => new MemoryStream(sample));
+            using var locked = new ManualResetEventSlim();
+            FileStream? guard = null;
+            var log = new InstallerDiagnostics(Path.Combine(lockedRoot, "diagnostics"), phase =>
+            {
+                if (phase != "verify") return;
+                var staging = Directory.GetDirectories(Path.Combine(lockedRoot, "versions"), ".install-*").Single();
+                guard = new FileStream(InstallEngine.Safe(staging, catalog.Files[0].Path), FileMode.Open, FileAccess.Read, FileShare.None);
+                locked.Set();
+            });
+            using var form = new InstallForm(true, operations with
+            {
+                Root = lockedRoot,
+                Install = (progress, token) => Task.Run(() => InstallEngine.Install(archive, catalog, lockedRoot,
+                    lockedEntries, token, progress.Report, diagnostics: log), token),
+            });
+            try
+            {
+                Show(form); Button(form, "开始安装").PerformClick(); Pump(() => locked.IsSet);
+                Button(form, "取消").PerformClick(); Pump(() => Has(form, "重新安装"));
+                var details = form.Controls.OfType<Panel>().Single().Controls.OfType<Soda.Installation.InstallDetails>().Single();
+                Check(details.Text.Contains("临时文件仍被占用") && !details.Text.Contains("已回滚"));
+                Check(!Directory.Exists(Path.Combine(lockedRoot, "versions", InstallEngine.Version)));
+                Button(form, "关闭").PerformClick(); Check(form.IsDisposed);
+            }
+            finally { guard?.Dispose(); }
         }
         {
             var committedRoot = Path.Combine(baseRoot, "committed-install-handlers");

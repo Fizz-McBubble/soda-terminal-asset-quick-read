@@ -199,11 +199,12 @@ internal static class Program
         await response.Body.WriteAsync(bytes);
     }
 }
-internal sealed class ApiFault(int status, string code, string? candidateStatus = null, int? candidateIssueCount = null) : Exception(code)
+internal sealed class ApiFault(int status, string code, string? candidateStatus = null, int? candidateIssueCount = null, string? candidateIssueGroup = null) : Exception(code)
 {
     internal int Status { get; } = status;
     internal string Code { get; } = code;
     internal string? CandidateStatus { get; } = candidateStatus;
     internal int? CandidateIssueCount { get; } = candidateIssueCount;
+    internal string? CandidateIssueGroup { get; } = candidateIssueGroup;
 }
 internal sealed record Reply(int Status, object Body);

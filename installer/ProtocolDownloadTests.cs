@@ -51,6 +51,26 @@ internal static class ProtocolDownloadTests
         ProtocolDownload.Url(pin); // Tests require the actual pinned bytes, never a relaxed allowlist.
         int passed = 0, requests = 0;
         void Check(bool value, string name) { if (!value) throw new Exception(name); Interlocked.Increment(ref passed); }
+        var unpacking = new PayloadWait();
+        Check(!unpacking.Expired(TimeSpan.FromSeconds(95), 0, 1024) &&
+              !unpacking.Expired(TimeSpan.FromSeconds(175), 0, 2048) &&
+              !unpacking.Expired(TimeSpan.FromSeconds(280), 128, 2048), "uninstaller_before_archive_counts_as_progress");
+        Check(unpacking.Expired(TimeSpan.FromSeconds(400), 128, 2048), "unchanged_stub_cannot_reset_timeout");
+        var slowSetup = new PayloadWait();
+        Check(!slowSetup.Expired(TimeSpan.FromSeconds(100), 1024) &&
+              !slowSetup.Expired(TimeSpan.FromSeconds(185), 2048), "payload_progress_past_old_cutoff");
+        Check(slowSetup.Expired(TimeSpan.FromSeconds(305), 2048), "payload_stall_is_bounded");
+        Check(new PayloadWait().Expired(TimeSpan.FromMinutes(10), 8192), "payload_total_bound");
+        Check(new PayloadWait().Expired(TimeSpan.FromSeconds(120), 0), "payload_never_started");
+        var signalDir = Path.Combine(root, "signals");
+        Directory.CreateDirectory(signalDir);
+        File.WriteAllText(Path.Combine(signalDir, "ready"), "ready");
+        PayloadWait.UntilReady(signalDir, default).GetAwaiter().GetResult();
+        File.WriteAllText(Path.Combine(signalDir, "failed"), "failed");
+        try { PayloadWait.UntilReady(signalDir, default).GetAwaiter().GetResult(); throw new Exception("payload_failed_accepted"); }
+        catch (PayloadExtractionFailed error) when (InstallerDiagnostics.Code(error) == "offline_payload_unavailable") { passed++; }
+        try { PayloadWait.UntilReady(signalDir, new CancellationToken(true)).GetAwaiter().GetResult(); throw new Exception("payload_cancel_ignored"); }
+        catch (OperationCanceledException) { passed++; }
         using var lockedSource = typeof(ProtocolDownloadTests).Assembly.GetManifestResourceStream("protocol-source.json")!;
         var descriptor = JsonNode.Parse(lockedSource)!.AsObject();
         var expectedCommit = descriptor["commit"]!.GetValue<string>();
@@ -229,6 +249,8 @@ internal static class ProtocolDownloadTests
                     Check(s.Length == targetPin.Size, "parallel_archive_entry_size_" + targetPin.Path);
                 });
                 Check(archiveDownloadCount == 1, "shared_scope_single_archive_fetch_across_3_files");
+                using var cached = ProtocolDownload.Open(pin, default, null, () => throw new Exception("unexpected_second_network_attempt"), budget, sharedScope);
+                Check(cached.Length == pin.Size, "verified_scope_skips_blocked_origins");
             }
 
             // 3. Rejection of corrupt / truncated / oversize archive
@@ -308,6 +330,12 @@ internal static class ProtocolDownloadTests
                 published.Version == version && published.Files.SequenceEqual(AssetUninstall.PublishedCatalog("1.2.6").Files),
                 "published_" + version + "_upgrade_identity");
         }
+        var prior = AssetUninstall.PublishedCatalog("1.3.0");
+        Check(InstallRegistration.PublishedVersions.Contains(prior.Version) &&
+            prior.Version == "1.3.0" && prior.Files.Length == 346 &&
+            prior.ArchiveSha256 == "EC977910BB9521AB68C6F80EF54620DFDDA24B35B4B4B1C61B5412382EF9DAFA" &&
+            InstallRegistration.OldPin(prior.Version) == "AC0EB52A4017F1A042ABF5F838F7E921531173C0DFF8DD60EAA94DE60C3929C0",
+            "published_1.3.0_upgrade_identity");
         foreach (var version in InstallRegistration.PublishedVersions.Prepend(InstallEngine.Version))
         {
             var oldRoot = Path.Combine(root, "reuse-" + version); var path = InstallEngine.Safe(Path.Combine(oldRoot, "versions", version), pin.Path);

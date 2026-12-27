@@ -41,6 +41,68 @@ internal static class InstallRepairTests
         }
         string Final(string install) => Path.Combine(install, "versions", InstallEngine.Version);
         string[] Backups(string install) => Directory.GetDirectories(Path.Combine(install, "versions"), ".repair-*");
+        // Windows can briefly deny reads after a new executable is closed.
+        // Use the actual verify boundary, without processes or registry changes.
+        foreach (var mode in new[] { "brief", "cancel", "cancel-exclusive", "changed", "earlier", "persistent" })
+        {
+            var install = Path.Combine(root, "verify-" + mode);
+            var registration = new Registration();
+            using var stop = new CancellationTokenSource();
+            FileStream? guard = null;
+            Task? release = null;
+            var verifyCount = 0;
+            var diagnostics = new InstallerDiagnostics(Path.Combine(root, "logs-" + mode), phase =>
+            {
+                if (phase != "verify") return;
+                verifyCount++;
+                var staging = Directory.GetDirectories(Path.Combine(install, "versions"), ".install-*").Single();
+                var file = InstallEngine.Safe(staging, catalog.Files[mode == "earlier" ? 1 : 0].Path);
+                guard = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, mode is "brief" or "cancel-exclusive" or "persistent" ? FileShare.None : FileShare.Delete);
+                if (mode == "changed") { guard.WriteByte(1); guard.Flush(); }
+                if (mode is "cancel" or "cancel-exclusive") stop.CancelAfter(60);
+                if (mode is "brief" or "changed" or "earlier")
+                    release = Task.Run(async () =>
+                    {
+                        using (guard)
+                        {
+                            await Task.Delay(170);
+                            if (mode == "earlier")
+                                File.AppendAllText(InstallEngine.Safe(staging, catalog.Files[0].Path), "CHANGED");
+                        }
+                    });
+            });
+            var watch = Stopwatch.StartNew();
+            Exception? failure = null;
+            try { InstallEngine.Install(archive, catalog, install, registration, stop.Token, _ => { }, diagnostics: diagnostics); }
+            catch (Exception error) when (error is IOException or OperationCanceledException) { failure = error; }
+            finally { watch.Stop(); release?.GetAwaiter().GetResult(); guard?.Dispose(); }
+            Check(verifyCount == 1 && guard is not null, "reached_verify_once_" + mode);
+            if (mode == "brief")
+            {
+                if (failure != null) throw new Exception("brief_lock_rejected_" + (failure.HResult & 0xffff), failure);
+                Check(registration.Applied == 1 && registration.RolledBack == 0, "brief_lock_single_registration");
+                InstallEngine.Verify(Final(install), catalog);
+                continue;
+            }
+            Check(registration.Applied == 0 && !Directory.Exists(Final(install)), "no_locked_promotion_" + mode);
+            if (mode is "changed" or "earlier") Check(failure?.Message == "installed_hash_mismatch", "content_verified_after_unlock_" + mode);
+            if (mode is "cancel" or "cancel-exclusive")
+            {
+                Check(failure is OperationCanceledException && watch.Elapsed.TotalSeconds < 1.8, "cancel_during_lock_" + mode);
+                var retained = Directory.GetDirectories(Path.Combine(install, "versions"), ".install-*");
+                Check((failure!.Data[InstallEngine.StagingInUse] is true) == (mode == "cancel-exclusive") &&
+                    retained.Length == (mode == "cancel-exclusive" ? 1 : 0), "cancel_reports_retained_staging_" + mode);
+            }
+            if (mode == "persistent")
+            {
+                Check(failure is IOException && watch.Elapsed.TotalSeconds < 6, "persistent_lock_bounded");
+                diagnostics.CaptureFailure(failure!);
+                var result = diagnostics.BuildSafeReport(InstallerDiagnostics.Code(failure!));
+                Check(result.Failure is { Operation: "verify", Kind: "sharing_violation", NativeErrorCode: 32 },
+                    "persistent_lock_classification");
+                Check(InstallerDiagnostics.Message(result.Code, result.Failure).Contains("无需重新下载"), "persistent_lock_message");
+            }
+        }
         foreach (var hresult in new[] { unchecked((int)0x80070020), unchecked((int)0x80070021), unchecked((int)0x80070003), unchecked((int)0x80070005), unchecked((int)0x80131620) })
         {
             var expected = hresult is unchecked((int)0x80070020) or unchecked((int)0x80070021) ? "installed_repair_files_in_use" : "installed_repair_switch_unavailable";

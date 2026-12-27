@@ -63,8 +63,7 @@ internal sealed class InstallRegistration : IRegistration
         using var metadata = assembly.GetManifestResourceStream("uninstall-payload.json") ?? throw new IOException("uninstaller_missing");
         using var identity = System.Text.Json.JsonDocument.Parse(metadata);
         var payload = Path.Combine(AppContext.BaseDirectory, "payload"); InstallEngine.NoLinks(payload);
-        for (var attempt = 0; !File.Exists(Path.Combine(payload, "ready")); attempt++)
-        { if (File.Exists(Path.Combine(payload, "failed")) || attempt >= 600) throw new IOException("offline_payload_unavailable"); Thread.Sleep(200); }
+        PayloadWait.UntilReady(payload, CancellationToken.None).GetAwaiter().GetResult();
         var path = Path.Combine(AppContext.BaseDirectory, "payload", "uninstaller.exe"); InstallEngine.NoLinks(path);
         var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         try
@@ -78,7 +77,7 @@ internal sealed class InstallRegistration : IRegistration
     }
     internal InstallRegistration(string root, UserRegistration protocol, IUninstallStore store, Func<Stream> stub, InstallerDiagnostics? diagnostics = null)
     { this.diagnostics = diagnostics; this.root = Path.GetFullPath(root); this.protocol = protocol; this.store = store; this.stub = stub; }
-    internal static IReadOnlyList<string> PublishedVersions { get; } = ["1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8", "1.0.9", "1.0.10", "1.1.0", "1.1.1", "1.1.2", "1.1.3", "1.1.4", "1.1.5", "1.1.6", "1.1.7", "1.1.8", "1.1.9", "1.2.0", "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6", "1.2.7", "1.2.8", "1.2.9"];
+    internal static IReadOnlyList<string> PublishedVersions { get; } = ["1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8", "1.0.9", "1.0.10", "1.1.0", "1.1.1", "1.1.2", "1.1.3", "1.1.4", "1.1.5", "1.1.6", "1.1.7", "1.1.8", "1.1.9", "1.2.0", "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6", "1.2.7", "1.2.8", "1.2.9", "1.3.0"];
     internal static string? OldPin(string? version) => version switch
     {
         "1.0.1" => "B217E640A656FB5B5B6BAF4167DE0BAD2364164847C347F5FF4FEA86C0FECC5B",
@@ -108,6 +107,7 @@ internal sealed class InstallRegistration : IRegistration
         "1.2.3" => "D0F81A6CE993AF47F66A0731F3E7394ED32D59F3302D8E3BB965962B20FFA770",
         "1.2.5" => "B3444A20CE220DE759B88333F8EF63AAC944BB205F7FE85D5666D03601B0BFB9",
         "1.2.9" => "82FA728BACF65EF6C68424906AE645D73854920CCE23DC6EB3229C6D2AD47CBD",
+        "1.3.0" => "AC0EB52A4017F1A042ABF5F838F7E921531173C0DFF8DD60EAA94DE60C3929C0",
         "1.2.8" => "CAD8985A46ED797495B834E2F8DBDEB66030783DA29135160473EDD56B60C718",
         "1.2.7" => "6B03EB39852F27346A4F159051F6DBEA4F0C0874065F8EAB8C35D9366447C7D2",
         "1.2.6" => "CD625BA9553B341BD8F43604AAD7CEB31B0D437386DBCF533ACB3CCE8BB002C9",
@@ -226,5 +226,56 @@ internal sealed class InstallRegistration : IRegistration
             File.Move(temporary, path, overwrite: true);
         }
         finally { if (File.Exists(temporary)) { InstallEngine.NoLinks(temporary); File.Delete(temporary); } }
+    }
+}
+
+// Once NSIS has signalled failure it only waits for this window to close.
+internal sealed class PayloadExtractionFailed() : IOException("offline_payload_unavailable");
+
+// NSIS extracts the uninstaller first, then the archive. Either can show
+// progress, but only a final ready marker permits verification.
+internal sealed class PayloadWait
+{
+    private long largestArchive, largestStub;
+    private TimeSpan lastProgress;
+    internal bool Expired(TimeSpan elapsed, long bytes, long stubBytes = 0)
+    {
+        if (bytes > largestArchive || stubBytes > largestStub)
+        {
+            largestArchive = Math.Max(largestArchive, bytes);
+            largestStub = Math.Max(largestStub, stubBytes);
+            lastProgress = elapsed;
+        }
+        return elapsed >= TimeSpan.FromMinutes(10) || elapsed - lastProgress >= TimeSpan.FromMinutes(2);
+    }
+
+    internal static async Task UntilReady(string directory, CancellationToken token, Action? stillWorking = null)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var wait = new PayloadWait();
+        var file = new FileInfo(Path.Combine(directory, "asset-quick-read.zip"));
+        var stub = new FileInfo(Path.Combine(directory, "uninstaller.exe"));
+        var ready = Path.Combine(directory, "ready");
+        var failed = Path.Combine(directory, "failed");
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            if (File.Exists(failed)) throw new PayloadExtractionFailed();
+            if (File.Exists(ready)) return;
+            file.Refresh();
+            stub.Refresh();
+            if (wait.Expired(clock.Elapsed, file.Exists ? file.Length : 0, stub.Exists ? stub.Length : 0))
+            {
+                if (File.Exists(failed)) throw new PayloadExtractionFailed();
+                if (File.Exists(ready)) return;
+                throw new IOException("offline_payload_unavailable");
+            }
+            if (clock.Elapsed >= TimeSpan.FromSeconds(8) && stillWorking is not null)
+            {
+                stillWorking();
+                stillWorking = null;
+            }
+            await Task.Delay(200, token).ConfigureAwait(false);
+        }
     }
 }

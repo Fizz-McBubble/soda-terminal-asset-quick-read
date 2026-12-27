@@ -123,6 +123,63 @@ internal static class CaptureFailureSelfTests
                 Check(invalidReceived.GetProperty("state").GetString() == "error" && invalidReceived.GetProperty("code").GetString() == "candidate_validation_issues" && invalidReceived.GetProperty("candidateAvailable").GetBoolean() == false, "invalid_received_candidate_rejected");
                 Check(invalidReceived.GetProperty("diagnostics").GetProperty("childExitCode").GetUInt32() == 2 && invalidReceived.GetProperty("diagnostics").GetProperty("candidateStatus").GetString() == "validation_failed" && invalidReceived.GetProperty("diagnostics").GetProperty("candidateIssueCount").GetInt32() == 1, "invalid_received_candidate_preserves_progress_evidence");
                 Check(await ReplyStatus(() => service.Dispatch("GET", route + "/result", origin, auth, [])) == 409, "invalid_received_candidate_result_blocked");
+                // A snapshot rejected during the second check must carry the same
+                // coarse reason as one rejected by the worker. No issue bodies leave it.
+                File.WriteAllText(receivedCandidate, File.ReadAllText(identityIntegrity));
+                var recheck = JsonSerializer.SerializeToElement((await service.Dispatch("GET", route, origin, auth, [])).Body, Program.Json);
+                Check(recheck.GetProperty("diagnostics").GetProperty("candidateIssueGroup").GetString() == "item_identity" &&
+                    !recheck.GetProperty("candidateAvailable").GetBoolean(), "rechecked_identity_group");
+
+                var cases = new (string? Group, string[] Codes)[]
+                {
+                    ("item_identity", ["missing_or_duplicate_instance_id"]),
+                    ("agent_identity", ["missing_or_duplicate_agent_id"]),
+                    ("engine_reference", ["missing_or_shared_engine_reference"]),
+                    ("disc_reference", ["missing_or_shared_disc_reference"]),
+                    ("equipped_slot", ["invalid_or_duplicate_equipped_slot", "equipped_slot_mismatch"]),
+                    ("repeated_load", ["repeated_load_requires_scope_review"]),
+                    ("session", ["handshake_not_observed"]),
+                    ("session", ["ambiguous_session_seed"]),
+                    ("incomplete", ["transport_or_decode_incomplete", "capture_direction_conflicts",
+                        "capture_ip_packets_rejected", "capture_receive_failed", "capture_timer_failed"]),
+                    ("multiple", ["missing_or_duplicate_agent_id", "equipped_slot_mismatch"]),
+                    ("multiple", ["missing_or_shared_engine_reference", "invalid_slot"]),
+                    (null, ["missing_or_shared_disc_reference", "unreviewed_code"]),
+                    (null, Enumerable.Repeat("equipped_slot_mismatch", 101).ToArray())
+                };
+                var samples = new List<object>();
+                foreach (var (group, codes) in cases)
+                {
+                    var fixture = Path.Combine(root, "issue-" + samples.Count + ".json");
+                    Security.WriteNew(fixture, SelfTests.Fixture("validation_failed",
+                        issues: codes.Select(code => (object)new { code, asset = "private_asset", field = "private_field" }).ToArray(),
+                        stopReason: "capture_failed"));
+                    var failure = CaptureWorker.Finish(2, initial, fixture, false);
+                    Check(failure is { Code: "candidate_validation_issues", Phase: "validation", State: "error" } &&
+                        failure.CandidateIssueGroup == group && failure.CandidateIssueCount == Math.Min(100, codes.Length), "bounded_issue_group");
+                    CaptureWorker.WriteProgress(directory, failure);
+                    var dto = JsonSerializer.SerializeToElement((await service.Dispatch("GET", route, origin, auth, [])).Body, Program.Json);
+                    var details = dto.GetProperty("diagnostics");
+                    Check((details.TryGetProperty("candidateIssueGroup", out var label) ? label.GetString() : null) == group &&
+                        !dto.GetProperty("candidateAvailable").GetBoolean(), "issue_group_in_job");
+                    Check(!details.GetRawText().Contains("private_") && !codes.Any(c => details.GetRawText().Contains(c)),
+                        "no_raw_issue_data");
+                    Check(await ReplyStatus(() => service.Dispatch("GET", route + "/result", origin, auth, [])) == 409,
+                        "grouped_failure_result_blocked");
+                    samples.Add(new { failure.State, failure.Phase, failure.Code, candidateAvailable = false, diagnostics = details });
+                }
+                Security.WriteNew(Path.Combine(root, "issue-groups.json"), samples);
+                var validGroup = CaptureWorker.Finish(2, initial, identityIntegrity, false);
+                foreach (var forged in new[] { validGroup with { CandidateIssueGroup = "private_group" },
+                    validGroup with { CandidateIssueGroup = "multiple" }, validGroup with { CandidateIssueCount = 0 },
+                    validGroup with { CandidateStatus = "unknown" }, validGroup with { State = "received" },
+                    validGroup with { Phase = "complete" }, validGroup with { Code = "candidate_schema_invalid" } })
+                {
+                    File.WriteAllText(Path.Combine(directory, "progress.json"), JsonSerializer.Serialize(forged, Program.Json));
+                    var refused = JsonSerializer.SerializeToElement((await service.Dispatch("GET", route, origin, auth, [])).Body, Program.Json);
+                    Check(refused.GetProperty("code").GetString() == "progress_invalid" &&
+                        refused.GetProperty("diagnostics").ValueKind == JsonValueKind.Null, "group_context_required");
+                }
                 var failed = CaptureWorker.Finish(unchecked((int)0xC0000005), CaptureWorker.OnStderr("error:capture_open_failed_win32:577", initial), missing, false);
                 CaptureWorker.WriteProgress(directory, failed);
                 var status = JsonSerializer.SerializeToElement((await service.Dispatch("GET", route, origin, auth, [])).Body, Program.Json);

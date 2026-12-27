@@ -46,7 +46,7 @@ internal static class CaptureWorker
                     if (json.RootElement.TryGetProperty("stop_reason", out var reason) && reason.GetString() == "timed_out") return new("timed_out", "capture", "timed_out", prior.ReadyAt, ChildExitCode: childExitCode, CandidateStatus: "timed_out", CandidateIssueCount: evidence.IssueCount);
                 }
                 catch { }
-                return new("error", "validation", error.Code, prior.ReadyAt, ChildExitCode: childExitCode, CandidateStatus: error.CandidateStatus, CandidateIssueCount: error.CandidateIssueCount);
+                return new("error", "validation", error.Code, prior.ReadyAt, ChildExitCode: childExitCode, CandidateStatus: error.CandidateStatus, CandidateIssueCount: error.CandidateIssueCount, CandidateIssueGroup: error.CandidateIssueGroup);
             }
         }
         return new("error", prior.Phase, "capture_child_failed", prior.ReadyAt, ChildExitCode: childExitCode);

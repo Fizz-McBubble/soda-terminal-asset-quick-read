@@ -60,12 +60,14 @@ internal sealed class InstallerDiagnostics(string directory, Action<string>? pha
     }
     internal static string Message(string code, InstallerFailureEvidence? failure = null) =>
         failure is { Operation: "repair_switch", NativeErrorCode: 5 } ? NativeUi.Text("系统未允许切换现有版本目录，文件占用也可能导致此错误。", "Windows blocked switching the installed version folder. Files in use can also cause this error.")
+        : failure is { Operation: "verify", Kind: "sharing_violation" } ? NativeUi.Text("校验时文件仍被占用。稍后点“重试”，无需重新下载安装包。", "A file is still in use during verification. Retry in a moment using this installer.")
         : code == "another_installer_is_running" ? NativeUi.Text("已有安装正在进行，请稍后重试。", "Setup is already running. Try again in a moment.")
         : code == "installed_repair_files_in_use" ? NativeUi.Text("现有程序文件暂不可切换，请查看详情后重试。", "The installed program files cannot be switched. Review the details and retry.")
         : code == "installed_repair_switch_unavailable" ? NativeUi.Text("现有版本暂不可切换，原因未明，请查看详情。", "Could not switch the installed version. Review the installation details.")
         : code == "installed_repair_restore_conflict" ? NativeUi.Text("修复回滚遇到目录变化，原目录备份已保留。", "The folder changed during rollback. Setup kept the original folder backup.")
         : code == "installed_version_path_conflict" ? NativeUi.Text("安装版本路径冲突，原有文件已保留。", "The version folder conflicts with an existing file. Existing files were kept.")
         : code.StartsWith("protocol_download_") ? NativeUi.Text("所需数据下载或校验失败，请查看安装详情后重试。", "Could not download or verify the required data. Try again.")
+        : code == "offline_payload_unavailable" ? NativeUi.Text("本机解压未完成。请检查临时磁盘空间，关闭安装窗口后重新打开原安装包。", "Local extraction did not finish. Check free space on the temporary drive, close setup and reopen the installer.")
         : code.StartsWith("payload_") || code.StartsWith("catalog_") || code.StartsWith("offline_payload_") ? NativeUi.Text("安装包准备或校验失败，请重新下载。", "Setup could not prepare or verify the package. Download it again.")
         : code.Contains("registration") || code.Contains("shortcut_conflict") || code.Contains("uninstaller_file_conflict") ? NativeUi.Text("现有安装入口不匹配，请查看详情；已有版本已保留。", "The registered shortcuts or launch links do not match. Review the details. The existing version was kept.")
         : code == "installer_access_denied" ? NativeUi.Text("安装目录访问被拒绝，已有版本和读取结果保留。", "Access to the installation folder was denied. Existing versions and read results were kept.")

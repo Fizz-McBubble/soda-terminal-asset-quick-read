@@ -92,6 +92,8 @@ internal static class ProtocolDownload
         var raw = Url(pin);
         if (testBudget is not null && clientFactory is null) throw new ArgumentException("test_budget_requires_fake_client");
         var budget = testBudget ?? DownloadBudget.Production;
+        // Once any file has needed the verified archive, reuse it for the
+        // other entries instead of starting another round of blocked requests.
         var contents = $"https://api.github.com/repos/{Origin.Repository}/contents/assets/" +
             pin.Path.Split('/').Last() + "?ref=" + Origin.Commit;
         var failure = "protocol_download_failed";
@@ -100,6 +102,8 @@ internal static class ProtocolDownload
         foreach (var source in new[] { (Url: raw, Id: "github_raw"), (Url: contents, Id: "github_contents") })
         {
             cancellation.ThrowIfCancellationRequested();
+            if (fallbackScope?.HasVerifiedArchive == true)
+                return fallbackScope.OpenEntry(pin, cancellation, status, clientFactory, budget);
             if (round > 0) Task.Delay(budget.RetryDelay, cancellation).GetAwaiter().GetResult();
             status?.Invoke(source.Id, "request_started");
             using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
@@ -113,7 +117,10 @@ internal static class ProtocolDownload
             try
             {
                 using var headers = CancellationTokenSource.CreateLinkedTokenSource(attempt.Token);
-                headers.CancelAfter(budget.Headers);
+                // Try the second origin promptly on a cold connection. Keep the
+                // full retry and body budgets for slow but progressing transfers.
+                headers.CancelAfter(round == 0 && budget.Headers > TimeSpan.FromSeconds(8)
+                    ? TimeSpan.FromSeconds(8) : budget.Headers);
                 using var response = client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, headers.Token).GetAwaiter().GetResult();
                 if (response.StatusCode != System.Net.HttpStatusCode.OK) throw new IOException("protocol_download_failed_http_" + (int)response.StatusCode);
                 if (response.Content.Headers.ContentLength is long size && size != pin.Size) throw new IOException("protocol_download_size_mismatch");
@@ -162,7 +169,8 @@ internal static class ProtocolDownload
 internal sealed class ProtocolFallbackScope : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private byte[]? _archive;
+    private volatile byte[]? _archive;
+    internal bool HasVerifiedArchive => _archive is not null;
     private string? _fatalError;
     private bool _disposed;
 
