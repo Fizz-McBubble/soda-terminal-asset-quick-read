@@ -8,7 +8,7 @@ internal static class OriginSecurityTests
 {
     private sealed class NoLauncher : IWorkerLauncher
     {
-        public Task Start(Guid id, string directory) => throw new Exception("origin_test_must_not_launch");
+        public Task<WorkerObservation> Start(Guid id, string directory, CancellationToken observation) => throw new Exception("origin_test_must_not_launch");
     }
 
     internal static async Task<int> Run()

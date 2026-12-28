@@ -3,34 +3,55 @@ using System.Security.Cryptography;
 using System.Text.Json;
 namespace Soda.AssetQuickRead;
 
-internal interface IWorkerLauncher { Task Start(Guid id, string directory); }
+internal enum WorkerObservation { Unknown, Exited }
+internal interface IWorkerLauncher { Task<WorkerObservation> Start(Guid id, string directory, CancellationToken observation); }
 internal sealed class ElevatedLauncher : IWorkerLauncher
 {
-    public Task Start(Guid id, string directory) => Task.Run(() =>
+    public Task<WorkerObservation> Start(Guid id, string directory, CancellationToken observation) => Task.Run(async () =>
     {
         var self = Path.Combine(AppContext.BaseDirectory, "Soda.AssetQuickRead.Bridge.exe");
         if (!File.Exists(self)) throw new ApiFault(409, "bridge_apphost_missing");
         var info = new ProcessStartInfo(self) { UseShellExecute = true, Verb = "runas", WorkingDirectory = AppContext.BaseDirectory, WindowStyle = ProcessWindowStyle.Hidden };
         info.Arguments = "--capture-worker " + id.ToString("D");
-        using var process = Process.Start(info) ?? throw new ApiFault(500, "worker_launch_failed");
+        if (observation.IsCancellationRequested) return WorkerObservation.Unknown;
+        using var process = Process.Start(info);
+        // Shell elevation may succeed without returning a waitable handle.
+        // Observe only our own launch. Never infer exit from lack of access.
+        if (process is null) return WorkerObservation.Unknown;
+        try
+        {
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(observation);
+            wait.CancelAfter(TimeSpan.FromMinutes(5));
+            await process.WaitForExitAsync(wait.Token);
+            return WorkerObservation.Exited;
+        }
+        catch (Exception e) when (e is OperationCanceledException or InvalidOperationException
+            or System.ComponentModel.Win32Exception or UnauthorizedAccessException or NotSupportedException)
+        {
+            return WorkerObservation.Unknown;
+        }
     });
 }
 internal sealed record Pairing(string Origin, DateTimeOffset ExpiresAt);
 internal sealed record WorkerRequest(string ClientDirectory, int ParentProcessId, long ParentStartTicks);
 internal sealed record SafeCounts(int Discs = 0, int Engines = 0, int Agents = 0);
 internal sealed record Progress(string State, string Phase, string? Code, DateTimeOffset? ReadyAt = null, SafeCounts? Counts = null, uint? NativeErrorCode = null, uint? ChildExitCode = null, string? CandidateStatus = null, int? CandidateIssueCount = null, string? CandidateIssueGroup = null);
-internal sealed class Job(Guid id, string owner, string target, string directory)
+internal sealed class Job(Guid id, string owner, string target, string directory, DateTimeOffset startedAt)
 {
     internal readonly Guid Id = id;
     internal readonly string Owner = owner;
     internal readonly string Target = target;
     internal readonly string Directory = directory;
-    internal readonly DateTimeOffset StartedAt = DateTimeOffset.UtcNow;
+    internal readonly DateTimeOffset StartedAt = startedAt;
+    internal CancellationTokenSource? Observation = new();
+    internal bool WorkerExited;
+    internal DateTimeOffset? FirstStartupProgress;
     internal Progress Progress = new("starting", "uac", null);
     internal bool Cancelled;
 }
-internal sealed class BridgeService(IWorkerLauncher launcher, string? testRoot = null, bool synthetic = false)
+internal sealed class BridgeService(IWorkerLauncher launcher, string? testRoot = null, bool synthetic = false, TimeProvider? clock = null)
 {
+    private readonly TimeProvider time = clock ?? TimeProvider.System;
     private readonly object gate = new();
     private readonly Dictionary<string, Pairing> tokens = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, Job> jobs = new();
@@ -87,10 +108,10 @@ internal sealed class BridgeService(IWorkerLauncher launcher, string? testRoot =
                 Security.RejectLinks(directory);
                 using var parent = Process.GetCurrentProcess();
                 Security.WriteNew(Path.Combine(directory, "request.json"), new WorkerRequest(clientDirectory, Environment.ProcessId, parent.StartTime.ToUniversalTime().Ticks));
-                job = new(id, owner, target.GetString()!, directory); jobs.Add(id, job);
+                job = new(id, owner, target.GetString()!, directory, time.GetUtcNow()); jobs.Add(id, job);
             }
             _ = Launch(job);
-            return new(202, Status(job));
+            lock (gate) return new(202, Status(job));
         }
         var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length is < 2 or > 3 || parts[0] != "jobs" || !Guid.TryParseExact(parts[1], "D", out var jobId) || path != "/" + string.Join('/', parts)) throw new ApiFault(404, "route_not_found");
@@ -125,23 +146,74 @@ internal sealed class BridgeService(IWorkerLauncher launcher, string? testRoot =
     }
     private async Task Launch(Job job)
     {
-        try { await launcher.Start(job.Id, job.Directory); }
-        catch (System.ComponentModel.Win32Exception e) { lock (gate) if (!job.Cancelled) job.Progress = new("error", "uac", e.NativeErrorCode == 1223 ? "uac_declined" : "worker_launch_failed", NativeErrorCode: unchecked((uint)e.NativeErrorCode)); }
-        catch (ApiFault e) { lock (gate) if (!job.Cancelled) job.Progress = new("error", "launch", e.Code); }
-        catch { lock (gate) if (!job.Cancelled) job.Progress = new("error", "launch", "worker_launch_failed"); }
+        var observation = job.Observation!;
+        try
+        {
+            var outcome = await launcher.Start(job.Id, job.Directory, observation.Token);
+            lock (gate) job.WorkerExited = outcome == WorkerObservation.Exited;
+        }
+        catch (System.ComponentModel.Win32Exception e)
+        {
+            Failed(new("error", "uac", e.NativeErrorCode == 1223 ? "uac_declined" : "worker_launch_failed",
+                NativeErrorCode: unchecked((uint)e.NativeErrorCode)));
+        }
+        catch (ApiFault e) { Failed(new("error", "launch", e.Code)); }
+        catch { Failed(new("error", "launch", "worker_launch_failed")); }
+        finally
+        {
+            lock (gate) job.Observation = null;
+            observation.Dispose();
+        }
+
+        void Failed(Progress failure)
+        {
+            lock (gate)
+                if (!job.Cancelled && job.Progress is { State: "starting", Phase: "uac" })
+                    job.Progress = failure;
+        }
     }
     private void Refresh(Job job)
     {
         if (job.Cancelled) return;
+        // Refresh runs under gate, as does the exit notification. Always read
+        // the final atomic progress file before classifying an orphaned worker.
+        var readable = ReadProgress(job);
+        var progress = job.Progress;
+        if (progress.State is not ("starting" or "capturing")) return;
+        if (job.WorkerExited && readable)
+        {
+            job.Progress = new("error", progress.Phase == "uac" ? "launch" : progress.Phase,
+                "worker_failed", progress.ReadyAt);
+            return;
+        }
+
+        // The fallback must also cover a stale starting file or persistent
+        // read contention when the elevated process could not be observed.
+        var now = time.GetUtcNow();
+        var capturing = progress.State == "capturing" && progress.ReadyAt.HasValue;
+        if (capturing)
+        {
+            if (now - progress.ReadyAt!.Value <= TimeSpan.FromSeconds(195)) return;
+        }
+        else
+        {
+            // A late UAC acceptance still gets the worker's startup window.
+            // Repeated copies of the same state must never reset this clock.
+            if (progress.Phase != "uac") job.FirstStartupProgress ??= now;
+            if (now - job.StartedAt <= TimeSpan.FromMinutes(5) ||
+                job.FirstStartupProgress is { } first && now - first <= TimeSpan.FromSeconds(90)) return;
+        }
+        Cancel(job);
+        job.Progress = capturing ? new("error", "capture", "worker_completion_timeout")
+            : new("error", "launch", "worker_start_timeout");
+    }
+
+    private static bool ReadProgress(Job job)
+    {
         var path = Path.Combine(job.Directory, "progress.json");
         Progress? parsedProgress = null;
         try
         {
-            if (!File.Exists(path))
-            {
-                if (DateTimeOffset.UtcNow - job.StartedAt > TimeSpan.FromMinutes(5) && job.Progress.State == "starting") { Cancel(job); job.Progress = new("error", "launch", "worker_start_timeout"); }
-                return;
-            }
             Security.RejectLinks(path);
             if (new FileInfo(path).Length > 8192) throw new ApiFault(409, "progress_invalid");
             var progress = JsonSerializer.Deserialize<Progress>(File.ReadAllBytes(path), Program.Json) ?? throw new ApiFault(409, "progress_invalid");
@@ -153,11 +225,9 @@ internal sealed class BridgeService(IWorkerLauncher launcher, string? testRoot =
                 progress = progress with { CandidateStatus = candidate.CandidateStatus, CandidateIssueCount = candidate.CandidateIssueCount };
             }
             job.Progress = progress;
-            // A worker must never leave the browser looking active indefinitely after disappearing.
-            if (progress.ReadyAt is not null && progress.State == "capturing" && DateTimeOffset.UtcNow > progress.ReadyAt.Value.AddSeconds(195))
-            { Cancel(job); job.Progress = new("error", "capture", "worker_completion_timeout"); }
         }
-        catch (IOException) { /* Atomic replacement/read contention: retain last safe status. */ }
+        catch (FileNotFoundException) when (parsedProgress is null) { return true; }
+        catch (IOException) { return false; } // Retry contention or a pending candidate; do not invent a terminal.
         catch (ApiFault e)
         {
             job.Progress = parsedProgress is { } received
@@ -170,6 +240,7 @@ internal sealed class BridgeService(IWorkerLauncher launcher, string? testRoot =
                 ? new("error", "validation", "progress_invalid", received.ReadyAt, NativeErrorCode: received.NativeErrorCode, ChildExitCode: received.ChildExitCode)
                 : new("error", "validation", "progress_invalid");
         }
+        return true;
     }
     private static object Status(Job job)
     {
@@ -183,7 +254,20 @@ internal sealed class BridgeService(IWorkerLauncher launcher, string? testRoot =
     {
         if (job.Progress.State is not ("starting" or "capturing")) return;
         try { Security.WriteNew(Path.Combine(job.Directory, "cancel"), new { stop = true }); } catch (IOException) { }
-        job.Cancelled = true; job.Progress = new("stopped", "cancel", "cancelled", job.Progress.ReadyAt, job.Progress.Counts, CandidateStatus: "cancelled");
+        job.Cancelled = true;
+        job.Observation?.Cancel();
+        job.Progress = new("stopped", "cancel", "cancelled", job.Progress.ReadyAt, job.Progress.Counts, CandidateStatus: "cancelled");
     }
-    internal void StopOwnedJobs() { lock (gate) { foreach (var job in jobs.Values) Cancel(job); tokens.Clear(); } }
+    internal void StopOwnedJobs()
+    {
+        lock (gate)
+        {
+            foreach (var job in jobs.Values)
+            {
+                Cancel(job);
+                job.Observation?.Cancel();
+            }
+            tokens.Clear();
+        }
+    }
 }

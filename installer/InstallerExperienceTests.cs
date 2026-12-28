@@ -1,3 +1,5 @@
+using ServiceReadiness = Soda.AssetQuickRead.ServiceReadiness;
+
 namespace Soda.AssetQuickRead.Setup;
 
 internal static class InstallerExperienceTests
@@ -236,6 +238,7 @@ internal static class InstallerExperienceTests
         Check(File.ReadAllText(trace) == "SYNTHETIC_TRACE" && File.ReadAllText(Path.Combine(discoveryRoot, "jobs", "keep.json")) == "PRESERVE");
         passed += RunHandlers(root, archive, catalog, sample, stubHash);
         passed += RunServiceSwitchHandlers(root, archive, catalog, sample, stubHash);
+        passed += RunPublishedServiceHandoff(root);
         var render = Path.Combine(root, "installer-ui"); Directory.CreateDirectory(render);
         foreach (var scale in new[] { 1f, 1.25f, 1.5f })
         foreach (var state in new[] { "initial", "preparing", "progress", "starting", "completion", "started", "start-error", "cancelled", "error", "upgrade", "repair",
@@ -420,6 +423,66 @@ internal static class InstallerExperienceTests
         return passed;
         void Check(bool condition) { if (!condition) throw new Exception("button_handler_assertion"); passed++; }
     }
+    // Health is not a busy signal. This simulates a user declining while a
+    // read is in progress, then confirming only after finishing it. All service
+    // operations are injected. No process, listener or real installation is used.
+    internal static int RunPublishedServiceHandoff(string baseRoot)
+    {
+        var passed = 0;
+        void Check(bool condition, string name) { if (!condition) throw new Exception("published_handoff_" + name); passed++; }
+        var root = Path.Combine(baseRoot, "published-service-handoff");
+        var previous = AssetUninstall.PublishedCatalog("1.3.0");
+        const string exe = "Soda.AssetQuickRead.Bridge.exe";
+        const string wire = "1.1.4";
+        Check(ServiceReadiness.MatchesPublishedInstallation(previous.Version, wire,
+            previous.Files.Single(file => file.Path == exe).Sha256,
+            previous.Files.Single(file => file.Path == "Soda.AssetQuickRead.Bridge.dll").Sha256), "published_130_identity");
+
+        var oldDirectory = Path.Combine(root, "versions", previous.Version);
+        var target = Path.Combine(root, "versions", InstallEngine.Version);
+        var observed = new ServiceReadiness.VerifiedOldBridge(101, 1001, Path.Combine(oldDirectory, exe),
+            oldDirectory, wire, 53001, "synthetic-handoff");
+        var replacement = observed with { ProcessId = 102, StartTimeTicks = 1002 };
+        var confirmed = false;
+        var inspections = 0;
+        var installs = 0;
+        var prompts = 0;
+        var rechecks = new List<ServiceReadiness.VerifiedOldBridge>();
+        var starts = new List<System.Diagnostics.ProcessStartInfo>();
+        var operations = new FormOperations(root,
+            (_, _) => { installs++; return Task.FromResult(target); },
+            start => { starts.Add(start); return Task.CompletedTask; },
+            () => throw new InvalidOperationException("unexpected_uninstall"),
+            InspectOldService: () => Task.FromResult<ServiceReadiness.VerifiedOldBridge?>(++inspections == 1 ? observed : replacement),
+            SwitchOldService: bridge => { rechecks.Add(bridge); return Task.FromResult(bridge == replacement); },
+            ConfirmSwitch: () => { prompts++; return confirmed; });
+
+        using var form = new InstallForm(true, operations);
+        form.SetInstalledVersion(previous.Version, true);
+        Show(form);
+        Button(form, "升级安装").PerformClick();
+        Pump(() => Has(form, "切换到新版"), form);
+        var details = form.Controls.OfType<Panel>().SelectMany(panel => panel.Controls.OfType<Soda.Installation.InstallDetails>()).Single().Text;
+        Check(details.Contains("取消或完成读取") && details.Contains("已提权读取进程可能继续运行"), "active_read_warning");
+        Button(form, "切换到新版").PerformClick();
+        Check(prompts == 1 && rechecks.Count == 0 && starts.Count == 0 && Has(form, "切换到新版"), "unfinished_read_declined");
+
+        confirmed = true;
+        Button(form, "切换到新版").PerformClick();
+        Pump(() => Has(form, "重试启动"), form);
+        Check(prompts == 2 && rechecks.SequenceEqual([observed]) && starts.Count == 0, "changed_identity_no_dispatch");
+        Button(form, "重试启动").PerformClick();
+        Pump(() => Has(form, "切换到新版"), form);
+        Check(installs == 1 && inspections == 2 && prompts == 2 && rechecks.Count == 1 && starts.Count == 0,
+            "reinspect_without_reinstall_or_reusing_confirmation");
+        Button(form, "切换到新版").PerformClick();
+        Pump(() => Has(form, "完成"), form);
+        Check(prompts == 3 && rechecks.SequenceEqual([observed, replacement]), "fresh_identity_reconfirmed");
+        Check(starts.Count == 1 && starts[0].FileName == Path.Combine(target, exe) && starts[0].WorkingDirectory == target
+            && starts[0].Arguments == "--serve" && !starts[0].UseShellExecute && starts[0].CreateNoWindow, "target_only_once");
+        return passed;
+    }
+
     private static int RunServiceSwitchHandlers(string baseRoot, string archive, Catalog catalog, byte[] sample, string stubHash)
     {
         var passed = 0;
@@ -469,6 +532,20 @@ internal static class InstallerExperienceTests
             Check(serviceDispatches.Count == 1 && serviceDispatches[0].Arguments == "--serve", "new_service_dispatched");
             Button(form, "完成").PerformClick();
             Check(form.IsDisposed, "form_disposed_on_done");
+        }
+
+        var target = Path.Combine(root, "versions", InstallEngine.Version);
+        var sameVersion = mockOldBridge with { Directory = target, ExecutablePath = Path.Combine(target, "Soda.AssetQuickRead.Bridge.exe"), Version = InstallEngine.BridgeVersion };
+        using (var form = new InstallForm(true, operations with
+        {
+            InspectOldService = () => Task.FromResult<Soda.AssetQuickRead.ServiceReadiness.VerifiedOldBridge?>(sameVersion)
+        }))
+        {
+            var switchesBefore = switchAttempted; var dispatchesBefore = serviceDispatches.Count;
+            Show(form); Button(form, "开始安装").PerformClick();
+            Pump(() => Has(form, "完成") || Has(form, "切换到新版"));
+            Check(Has(form, "完成") && !Has(form, "切换到新版"), "current_service_never_offered_as_old");
+            Check(switchAttempted == switchesBefore && serviceDispatches.Count == dispatchesBefore + 1, "current_service_rechecks_readiness_without_termination");
         }
 
         var raceOperations = new FormOperations(root,

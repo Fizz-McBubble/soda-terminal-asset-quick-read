@@ -5,17 +5,110 @@ internal static class CaptureFailureSelfTests
 {
     private static int checks;
     private static void Check(bool condition, string name) { if (!condition) throw new Exception("failure_diagnostic_test_failed:" + name); checks++; }
-    private sealed class FakeLauncher : IWorkerLauncher { public Task Start(Guid id, string directory) => Task.CompletedTask; }
+    private sealed class FakeLauncher : IWorkerLauncher { public Task<WorkerObservation> Start(Guid id, string directory, CancellationToken observation) => Task.FromResult(WorkerObservation.Unknown); }
     private sealed class FailedLauncher(int native) : IWorkerLauncher
     {
         internal int Native => native;
-        public Task Start(Guid id, string directory) => Task.FromException(new System.ComponentModel.Win32Exception(native));
+        public Task<WorkerObservation> Start(Guid id, string directory, CancellationToken observation) => Task.FromException<WorkerObservation>(new System.ComponentModel.Win32Exception(native));
     }
     private static async Task<int> ReplyStatus(Func<Task<Reply>> action)
     {
         try { return (await action()).Status; }
         catch (ApiFault error) { return error.Status; }
     }
+    private sealed class WorkerClock : TimeProvider
+    {
+        public DateTimeOffset Now = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private sealed class ObservedLauncher : IWorkerLauncher
+    {
+        internal readonly TaskCompletionSource<WorkerObservation> Outcome = new();
+        internal CancellationToken Observation;
+        public Task<WorkerObservation> Start(Guid id, string directory, CancellationToken observation)
+        {
+            Observation = observation;
+            return Outcome.Task;
+        }
+    }
+
+    private static async Task CheckWorkerLifecycle(string root, string client)
+    {
+        const string origin = "http://127.0.0.1:5173";
+        var body = JsonSerializer.SerializeToUtf8Bytes(new { clientDirectory = client, targetAccountId = "synthetic", riskAcknowledged = true });
+        foreach (var scenario in new[] { "no_progress", "stale_start", "stale_capture", "received", "error", "contention",
+            "unknown", "late_uac", "capture_timeout", "cancel", "shutdown" })
+        {
+            var jobs = Path.Combine(root, scenario);
+            var clock = new WorkerClock();
+            var launcher = new ObservedLauncher();
+            var service = new BridgeService(launcher, jobs, true, clock);
+            var pair = JsonSerializer.SerializeToElement((await service.Dispatch("POST", "/connect", origin, null, "{}"u8.ToArray())).Body, Program.Json);
+            var auth = "Bearer " + pair.GetProperty("token").GetString();
+            var started = JsonSerializer.SerializeToElement((await service.Dispatch("POST", "/jobs", origin, auth, body)).Body, Program.Json);
+            var id = started.GetProperty("jobId").GetGuid();
+            var directory = Security.JobDirectory(id, jobs);
+            var route = "/jobs/" + id;
+            async Task<JsonElement> Poll() => JsonSerializer.SerializeToElement((await service.Dispatch("GET", route, origin, auth, [])).Body, Program.Json);
+            async Task<bool> Is(string state, string? code = null)
+            {
+                var result = await Poll();
+                return result.GetProperty("state").GetString() == state && result.GetProperty("code").GetString() == code;
+            }
+            var capturing = scenario is "stale_capture" or "capture_timeout";
+            if (scenario == "late_uac") clock.Now = clock.Now.AddSeconds(299);
+            if (scenario != "no_progress")
+                CaptureWorker.WriteProgress(directory, capturing ? new("capturing", "capture", null, clock.Now) : new("starting", "public_metadata", null));
+            Check(await Is(capturing ? "capturing" : "starting"), "pending_" + scenario);
+            switch (scenario)
+            {
+                case "received":
+                    Security.WriteNew(Path.Combine(directory, "asset-snapshot.json"), SelfTests.Fixture());
+                    CaptureWorker.WriteProgress(directory, new("received", "complete", "response_semantics_unverified", ChildExitCode: 2));
+                    launcher.Outcome.SetResult(WorkerObservation.Exited);
+                    Check(await Is("received", "response_semantics_unverified") && (await Poll()).GetProperty("candidateAvailable").GetBoolean(),
+                        "exit_preserves_received");
+                    break;
+                case "error":
+                case "contention":
+                    CaptureWorker.WriteProgress(directory, new("error", "driver", "capture_open_failed", NativeErrorCode: 577));
+                    launcher.Outcome.SetResult(WorkerObservation.Exited);
+                    if (scenario == "contention")
+                    {
+                        using var held = File.Open(Path.Combine(directory, "progress.json"), FileMode.Open, FileAccess.Read, FileShare.None);
+                        Check(await Is("starting"), "exit_retries_contended_progress");
+                    }
+                    Check(await Is("error", "capture_open_failed"), "exit_preserves_native_failure_" + scenario);
+                    break;
+                case "unknown":
+                case "late_uac":
+                case "capture_timeout":
+                    launcher.Outcome.SetResult(WorkerObservation.Unknown);
+                    clock.Now = clock.Now.AddSeconds(capturing ? 194 : scenario == "late_uac" ? 3 : 299);
+                    Check(await Is(capturing ? "capturing" : "starting"), "no_handle_not_exit_" + scenario);
+                    clock.Now = clock.Now.AddSeconds(scenario == "late_uac" ? 90 : 2);
+                    Check(await Is("error", capturing ? "worker_completion_timeout" : "worker_start_timeout"), "bounded_fallback_" + scenario);
+                    break;
+                case "cancel":
+                case "shutdown":
+                    if (scenario == "cancel") await service.Dispatch("POST", route + "/cancel", origin, auth, "{}"u8.ToArray());
+                    else service.StopOwnedJobs();
+                    Check(launcher.Observation.IsCancellationRequested, "stop_releases_observation_" + scenario);
+                    launcher.Outcome.SetResult(WorkerObservation.Exited);
+                    if (scenario == "cancel") Check(await Is("stopped", "cancelled"), "late_exit_keeps_cancelled");
+                    break;
+                default:
+                    launcher.Outcome.SetResult(WorkerObservation.Exited);
+                    Check(await Is("error", "worker_failed") && await Is("error", "worker_failed"), "exit_without_terminal_" + scenario);
+                    Check((await Poll()).GetProperty("diagnostics").ValueKind == JsonValueKind.Null, "exit_not_capture_child_" + scenario);
+                    Check(await ReplyStatus(() => service.Dispatch("POST", "/jobs", origin, auth, body)) == 202, "orphan_releases_busy_" + scenario);
+                    break;
+            }
+            service.StopOwnedJobs();
+        }
+    }
+
     internal static async Task<int> Run()
     {
         var root = Path.Combine(AppContext.BaseDirectory, "failure-self-test-" + Guid.NewGuid().ToString("N"));
@@ -90,6 +183,7 @@ internal static class CaptureFailureSelfTests
         var client = Path.Combine(root, "client"); Directory.CreateDirectory(Path.Combine(client, "ZenlessZoneZero_Data"));
         File.WriteAllText(Path.Combine(client, "ZenlessZoneZero_Data", "resources.assets"), "synthetic fixture");
         const string origin = "http://127.0.0.1:5173";
+        await CheckWorkerLifecycle(root, client);
         foreach (var launcher in new IWorkerLauncher[] { new FakeLauncher(), new FailedLauncher(5), new FailedLauncher(1223) })
         {
             var jobs = Path.Combine(root, Guid.NewGuid().ToString("N"));

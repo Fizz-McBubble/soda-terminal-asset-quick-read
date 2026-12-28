@@ -79,6 +79,8 @@ internal static class ServiceReadiness
             ["1.1.1"] = ("08CE1BF7FC14FAE105547D4C726B51DB81BC1AFE39C12C1D31791B587F7EC079", "321A816AC342D7638A46C2957CC20E7A4A596254D7A3EC17C1C80C896DBDED5D"),
             ["1.1.2"] = ("28F4FF2B9738A7EF7722D89E2D96E388668C2BCB513BB810098F76489F890A7C", "1E8A3481A3094D20AB92923785A963148A11DE1F71A8B8C7F9344BA6EF2F399B"),
             ["1.1.3"] = ("D7573D95241D717311463CB40A0413F49A6EAE7F86D3866726091939AD0293BB", "3594113FE6E93BBDDC53BD797BC434768FE74F63578DD1162224DEC6BFB70BA1"),
+            ["1.1.4"] = ("CFCE32103D47A1E73C20997D77C59CCACBC99DD958DD01B522A3AA633191EA13", "B0669977904199F152E830FE8719ED8E052ACD4D2055A7874985237908408E00"),
+            ["1.1.5"] = ("A1EDE5CD3B2724D5F9A49EA1401C5D13AD2C8F050968813B7C28A09A20A94610", "1D0B62AECEC046F4F9A966E285A8D904C11D08AE2AE05182E82AA1DF238A1AAA"),
         };
 
     internal static bool MatchesPublishedBridgePin(string version, string exeSha256, string dllSha256)
@@ -110,6 +112,7 @@ internal static class ServiceReadiness
         "1.2.4" or "1.2.5" => "1.1.2",
         "1.2.6" or "1.2.7" or "1.2.8" or "1.2.9" => "1.1.3",
         "1.3.0" => "1.1.4",
+        "1.3.1" => "1.1.5",
         _ => null
     };
     // The published 1.1.0 package contains component 1.0.6 bytes, but its
@@ -162,7 +165,9 @@ internal static class ServiceReadiness
         using var exe = File.OpenRead(executable);
         using var dll = File.OpenRead(Path.Combine(directory, "Soda.AssetQuickRead.Bridge.dll"));
         var exeHash = Convert.ToHexString(SHA256.HashData(exe)); var dllHash = Convert.ToHexString(SHA256.HashData(dll));
-        if (current is not null && installVersion == current.Version && version == current.WireVersion && exeHash == current.ExeSha256 && dllHash == current.DllSha256) return true;
+        // A published pin must never override a different active uninstall catalog.
+        if (current is not null && installVersion == current.Version)
+            return version == current.WireVersion && exeHash == current.ExeSha256 && dllHash == current.DllSha256;
         return test is null || test.PublishedOnly ? MatchesPublishedInstallation(installVersion, version, exeHash, dllHash) :
             syntheticOldFixture && exeHash == test.ExeHash && dllHash == test.DllHash;
     }

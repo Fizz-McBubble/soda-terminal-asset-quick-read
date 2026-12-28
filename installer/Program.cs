@@ -279,7 +279,9 @@ internal sealed partial class InstallForm : Form
                 oldBridge = await Soda.AssetQuickRead.ServiceReadiness.InspectAnyKnownBridge();
             }
 
-            if (oldBridge is not null)
+            // A late-ready service in the target folder gets the normal readiness
+            // check in Dispatch. Never offer to terminate it as an old version.
+            if (oldBridge is not null && !string.Equals(oldBridge.Directory, installed, StringComparison.OrdinalIgnoreCase))
             {
                 pendingOldBridge = oldBridge;
                 text.Text = NativeUi.Text("安装完成，检测到旧版连接服务，可切换到新版。", "Setup complete. An older connection service is running. You can switch versions.");

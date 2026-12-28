@@ -28,11 +28,11 @@ internal static class SelfTests
         issues = issues ?? [], account_write_enabled = false, raw_traffic_saved = false, ready_for_account_import = false,
         full_inventory_verified = false, independent_inventory_total_verified = false, response_status_semantics_verified = false
     };
-    private sealed class FakeLauncher : IWorkerLauncher { public Task Start(Guid id, string directory) => Task.CompletedTask; }
+    private sealed class FakeLauncher : IWorkerLauncher { public Task<WorkerObservation> Start(Guid id, string directory, CancellationToken observation) => Task.FromResult(WorkerObservation.Unknown); }
     private sealed class DelayedLauncher : IWorkerLauncher
     {
-        internal readonly TaskCompletionSource Pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public Task Start(Guid id, string directory) => Pending.Task;
+        internal readonly TaskCompletionSource<WorkerObservation> Pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<WorkerObservation> Start(Guid id, string directory, CancellationToken observation) => Pending.Task;
     }
     internal static async Task<int> Run()
     {

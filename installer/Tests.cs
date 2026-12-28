@@ -33,6 +33,25 @@ internal static class Tests
         Directory.CreateDirectory(root);
         try
         {
+            // A valid uninstall registration alone cannot identify the running service.
+            var previous = AssetUninstall.PublishedCatalog("1.3.0");
+            var exe = previous.Files.Single(file => file.Path == "Soda.AssetQuickRead.Bridge.exe").Sha256;
+            var dll = previous.Files.Single(file => file.Path == "Soda.AssetQuickRead.Bridge.dll").Sha256;
+            Check(ServiceReadiness.MatchesPublishedInstallation(previous.Version, "1.1.4", exe, dll), "published_130_running_bridge_recognized");
+            Check(!ServiceReadiness.MatchesPublishedInstallation(previous.Version, "1.1.5", exe, dll), "published_130_wrong_wire_rejected");
+            Check(!ServiceReadiness.MatchesPublishedInstallation("1.2.9", "1.1.4", exe, dll), "published_130_wrong_directory_rejected");
+            Check(!ServiceReadiness.MatchesPublishedInstallation(previous.Version, "1.1.4", new string('0', 64), dll), "published_130_changed_exe_rejected");
+            Check(!ServiceReadiness.MatchesPublishedInstallation(previous.Version, "1.1.4", exe, new string('0', 64)), "published_130_changed_dll_rejected");
+
+            // Published 1.3.1 payload archive 83C39FB2205029A0C40230E28AC06E12AF67EAD1C9426C97D316174E0141961B.
+            const string exe131 = "A1EDE5CD3B2724D5F9A49EA1401C5D13AD2C8F050968813B7C28A09A20A94610";
+            const string dll131 = "1D0B62AECEC046F4F9A966E285A8D904C11D08AE2AE05182E82AA1DF238A1AAA";
+            Check(ServiceReadiness.MatchesPublishedInstallation("1.3.1", "1.1.5", exe131, dll131), "published_131_running_bridge_recognized");
+            Check(!ServiceReadiness.MatchesPublishedInstallation("1.3.1", "1.1.4", exe131, dll131), "published_131_wrong_wire_rejected");
+            Check(!ServiceReadiness.MatchesPublishedInstallation("1.3.0", "1.1.5", exe131, dll131), "published_131_wrong_directory_rejected");
+            Check(!ServiceReadiness.MatchesPublishedInstallation("1.3.1", "1.1.5", exe, dll131), "published_131_mixed_exe_rejected");
+            Check(!ServiceReadiness.MatchesPublishedInstallation("1.3.1", "1.1.5", exe131, dll), "published_131_mixed_dll_rejected");
+
             var archive = Path.Combine(root, "fixture.zip");
             using (var zip = ZipFile.Open(archive, ZipArchiveMode.Create))
                 foreach (var path in new[] { "Soda.AssetQuickRead.Bridge.exe", "runtime/assets/nap.json" })

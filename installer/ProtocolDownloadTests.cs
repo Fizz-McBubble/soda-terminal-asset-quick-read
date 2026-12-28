@@ -336,6 +336,12 @@ internal static class ProtocolDownloadTests
             prior.ArchiveSha256 == "EC977910BB9521AB68C6F80EF54620DFDDA24B35B4B4B1C61B5412382EF9DAFA" &&
             InstallRegistration.OldPin(prior.Version) == "AC0EB52A4017F1A042ABF5F838F7E921531173C0DFF8DD60EAA94DE60C3929C0",
             "published_1.3.0_upgrade_identity");
+        var latest = AssetUninstall.PublishedCatalog("1.3.1");
+        Check(InstallRegistration.PublishedVersions.Contains(latest.Version) &&
+            latest.Version == "1.3.1" && latest.Files.Length == 346 &&
+            latest.ArchiveSha256 == "83C39FB2205029A0C40230E28AC06E12AF67EAD1C9426C97D316174E0141961B" &&
+            InstallRegistration.OldPin(latest.Version) == "C157C09B692E15658D98BC5437D29741B34700DD0922D4E588A26E1A18E2BD9E",
+            "published_1.3.1_upgrade_identity");
         foreach (var version in InstallRegistration.PublishedVersions.Prepend(InstallEngine.Version))
         {
             var oldRoot = Path.Combine(root, "reuse-" + version); var path = InstallEngine.Safe(Path.Combine(oldRoot, "versions", version), pin.Path);
