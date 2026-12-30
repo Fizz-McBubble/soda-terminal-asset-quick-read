@@ -17,6 +17,48 @@ internal sealed class InstallDetails : Panel
         AccessibleRole = AccessibleRole.StaticText;
         Controls.Add(content);
         TextChanged += (_, _) => { content.Text = Text; AutoScrollPosition = Point.Empty; };
+        Layout += (_, _) =>
+        {
+            var scrolls = NeedsFocus(content.Height, ClientSize.Height);
+            SetStyle(ControlStyles.Selectable, scrolls);
+            TabStop = scrolls;
+        };
+        GotFocus += (_, _) => content.Invalidate();
+        LostFocus += (_, _) => content.Invalidate();
+        content.Paint += (_, e) =>
+        {
+            if (!Focused || !ShowFocusCues) return;
+            var frame = ClientRectangle;
+            frame.Offset(-content.Left, -content.Top);
+            ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(frame, -1, -1));
+        };
+    }
+
+    internal static bool NeedsFocus(int total, int viewport) => viewport > 0 && total > viewport;
+
+    internal static int? ScrollTarget(Keys key, int current, int line, int viewport, int total)
+    {
+        if (!NeedsFocus(total, viewport)) return null;
+        int end = total - viewport;
+        int page = Math.Max(line, viewport - line);
+        int? target = key switch
+        {
+            Keys.Up => current - line, Keys.Down => current + line,
+            Keys.PageUp => current - page, Keys.PageDown => current + page,
+            Keys.Home => 0, Keys.End => end, _ => null,
+        };
+        return target is int value ? Math.Clamp(value, 0, end) : null;
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (Focused && ScrollTarget(keyData, -AutoScrollPosition.Y, Font.Height, ClientSize.Height, content.Height) is int y)
+        {
+            AutoScrollPosition = new Point(0, y);
+            content.Invalidate();
+            return true;
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
     }
 
     internal int Fit(int width, int min, int max)
@@ -82,6 +124,29 @@ internal sealed class SetupButton : Button
     }
 }
 
+// Reserve the buttons first. Only the content above them can scroll on a
+// very short desktop. The standard geometry is unchanged whenever it fits.
+internal readonly record struct SetupViewport(int Top, int StatusTop, int Gap, int LocationGap, int ActionGap,
+    int Bottom, int MinDetails, int MaxDetails, int CardLimit, bool ScrollCard)
+{
+    internal static SetupViewport Measure(int width, int available, int statusHeight, int lineHeight)
+    {
+        int U(int px) => (int)Math.Round(px * (width / 520f));
+        SetupViewport Plan(bool compact)
+        {
+            int top = U(compact ? 6 : 18), status = U(compact ? 68 : 80), gap = U(compact ? 3 : 6);
+            int location = U(compact ? 5 : 10), actions = U(compact ? 8 : 18), bottom = U(compact ? 8 : 20);
+            var cardLimit = Math.Max(1, available - top - actions - U(42) - bottom);
+            var space = cardLimit - status - statusHeight - 2 * gap - U(6) - location - U(78);
+            var max = Math.Max(lineHeight, Math.Min(U(112), space));
+            return new(top, status, gap, location, actions, bottom, Math.Min(U(40), max), max,
+                cardLimit, space < lineHeight);
+        }
+        var normal = Plan(false);
+        return normal.MaxDetails < U(40) || normal.ScrollCard ? Plan(true) : normal;
+    }
+}
+
 // Both tools use the same geometry. Size from the actual client width after WinForms scales it.
 internal static class SetupView
 {
@@ -115,27 +180,38 @@ internal static class SetupView
             try
             {
                 int U(int px) => (int)Math.Round(px * (form.ClientSize.Width / 520f));
-                int x = U(26), w = form.ClientSize.Width - x * 2;
+                int x = U(26), cardWidth = form.ClientSize.Width - x * 2;
+                var area = form.IsHandleCreated ? Screen.FromControl(form).WorkingArea : Rectangle.Empty;
+                int available = area.IsEmpty ? int.MaxValue : area.Height - (form.Height - form.ClientSize.Height);
+                int StatusHeight(int width) => Math.Max(U(23), status.GetPreferredSize(new Size(width, 0)).Height + 1);
+                var view = SetupViewport.Measure(form.ClientSize.Width, available, StatusHeight(cardWidth), details.Font.Height + 2);
+                var scroll = -card.AutoScrollPosition.Y;
+                if (scroll > 0) card.AutoScrollPosition = Point.Empty;
+                card.AutoScroll = view.ScrollCard;
+                int w = view.ScrollCard ? cardWidth - SystemInformation.VerticalScrollBarWidth : cardWidth;
                 logo?.SetBounds(0, U(2), U(46), U(46));
                 int start = logo == null ? 0 : U(58);
                 int headerWidth = w - start;
                 if (Math.Max(title.PreferredWidth, version.PreferredWidth) <= headerWidth - U(94)) headerWidth -= U(94);
                 title.SetBounds(start, 0, headerWidth, U(30));
                 version.SetBounds(start, U(30), headerWidth, U(22));
-                status.SetBounds(0, U(80), w, Math.Max(U(23), status.GetPreferredSize(new Size(w, 0)).Height + 1));
-                details.SetBounds(0, status.Bottom + U(6), w, details.Fit(w, U(40), U(112)));
-                progress.SetBounds(0, details.Bottom + U(6), w, U(6));
-                location.SetBounds(0, progress.Bottom + U(10), w, U(78));
+                status.SetBounds(0, view.StatusTop, w, StatusHeight(w));
+                details.SetBounds(0, status.Bottom + view.Gap, w, details.Fit(w, view.MinDetails, view.MaxDetails));
+                progress.SetBounds(0, details.Bottom + view.Gap, w, U(6));
+                location.SetBounds(0, progress.Bottom + view.LocationGap, w, U(78));
                 location.Arrange();
-                card.SetBounds(x, U(18), w, location.Bottom);
-                var top = card.Bottom + U(18);
+                card.SetBounds(x, view.Top, cardWidth, Math.Min(view.CardLimit, location.Bottom));
+                if (view.ScrollCard && scroll > 0) card.AutoScrollPosition = new Point(0, scroll);
+                var top = card.Bottom + view.ActionGap;
                 void Put(Button b, int left, int width) => b.SetBounds(left, top, U(width), U(42));
                 Put(primary, card.Right - U(126), 126);
                 Put(cancel, (primary.Visible ? primary.Left - U(8) : card.Right) - U(80), 80);
                 Put(uninstall, x, 80);
                 Put(feedback, uninstall.Visible ? uninstall.Right + U(8) : x, 142);
-                var height = primary.Bottom + U(20);
+                var height = primary.Bottom + view.Bottom;
                 if (form.ClientSize.Height != height) form.ClientSize = new Size(form.ClientSize.Width, height);
+                if (!area.IsEmpty && form.Visible && form.Opacity > 0 && form.Bounds.IntersectsWith(area))
+                    form.Top = Math.Clamp(form.Top, area.Top, Math.Max(area.Top, area.Bottom - form.Height));
                 card.Invalidate();
             }
             finally { placing = false; }
@@ -144,6 +220,7 @@ internal static class SetupView
         {
             float unit = card.Width / 468f;
             var g = e.Graphics;
+            if (card.AutoScroll) g.TranslateTransform(0, card.AutoScrollPosition.Y);
             using var line = new Pen(Color.FromArgb(229, 227, 239), unit);
             g.DrawLine(line, 0, 64 * unit, card.Width, 64 * unit);
             if (version.Right > card.Width - 90 * unit) return;

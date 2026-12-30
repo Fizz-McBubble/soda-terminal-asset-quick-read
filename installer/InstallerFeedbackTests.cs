@@ -141,8 +141,10 @@ internal static class InstallerFeedbackTests
         var fullHeight = details.Height;
         details.Height = details.Font.Height; details.PerformLayout();
         Check(details.VerticalScroll.Visible, "small_window_can_scroll");
+        Check(details.TabStop && details.CanSelect, "overflow_details_keyboard_reachable");
         details.Height = fullHeight; details.PerformLayout();
         Check(details.VerticalScroll.Visible == false, "resized_details_reclaim_width");
+        Check(!details.TabStop && !details.CanSelect, "short_details_skip_tab");
             void CaptureEnglish(string state)
             {
                 using var bitmap = new Bitmap(englishForm.Width, englishForm.Height);

@@ -57,9 +57,10 @@ internal static class Security
         if (info.Length is <= 0 or > 64 * 1024 * 1024) throw new ApiFault(400, "client_resource_size_rejected");
         return full;
     }
+    internal static readonly string[] GameNames = ["ZenlessZoneZero", "ZenlessZoneZeroGame", "ZenlessZoneZero_CN"];
     internal static void RequireGameClosed()
     {
-        foreach (var name in new[] { "ZenlessZoneZero", "ZenlessZoneZeroGame", "ZenlessZoneZero_CN" })
+        foreach (var name in GameNames)
         {
             var processes = Process.GetProcessesByName(name);
             try { if (processes.Length != 0) throw new ApiFault(409, "game_must_be_closed"); }

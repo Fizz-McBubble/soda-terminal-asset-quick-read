@@ -65,6 +65,20 @@ internal static class SelfTests
         var client = Path.Combine(root, "synthetic-client"); Directory.CreateDirectory(Path.Combine(client, "ZenlessZoneZero_Data"));
         File.WriteAllText(Path.Combine(client, "ZenlessZoneZero_Data", "resources.assets"), "synthetic marker, never parsed or sent");
         var service = new BridgeService(new FakeLauncher(), Path.Combine(root, "jobs"), true);
+        {
+            var hint = new GameLaunchHint();
+            var now = DateTimeOffset.UtcNow;
+            var waiting = new Progress("capturing", "waiting", null, now);
+            bool RejectProbe() => throw new Exception("unexpected process check");
+            Check(hint.Read(new("starting", "uac", null), false, now, RejectProbe) is null, "hint_before_ready");
+            Check(hint.Read(waiting, false, now, () => false) == false, "hint_before_game");
+            Check(hint.Read(waiting, false, now.AddSeconds(1), RejectProbe) == false, "hint_cached");
+            Check(hint.Read(waiting, false, now.AddSeconds(2), () => true) == true, "hint_game_seen");
+            Check(hint.Read(waiting, true, now.AddSeconds(3), RejectProbe) is null, "hint_stop");
+            Check(hint.Read(waiting, false, now.AddSeconds(4), () => throw new InvalidOperationException()) is null, "hint_unavailable");
+            Check(hint.Read(waiting, false, now.AddSeconds(180), RejectProbe) is null, "hint_deadline");
+            Check(hint.Read(waiting with { State = "received" }, false, now.AddSeconds(8), RejectProbe) is null, "hint_finished");
+        }
         try
         {
             Check(LaunchIdentity.ValidUri("soda-asset-quick-read://launch") && LaunchIdentity.ValidUri("soda-asset-quick-read://launch/"), "fixed_protocol_uri");
@@ -120,7 +134,12 @@ internal static class SelfTests
             Check(Security.ValidOrigin(Origin) && Security.ValidOrigin("https://sodaterminal.com"), "origin_allowlist");
             Check(Security.ValidOrigin("http://127.0.0.1:5173") && !Security.ValidOrigin("http://127.0.0.1:5174") && !Security.ValidOrigin("http://127.0.0.1:5173/"), "alternate_dev_origin_exact");
             Check(!Security.ValidOrigin("https://sodaterminal.com.evil") && !Security.ValidOrigin("null") && !Security.ValidOrigin("http://127.0.0.1:5199") && !Security.ValidOrigin("https://sodaterminal.com/"), "origin_exact");
-            Check((await service.Dispatch("GET", "/health", null, null, [])).Status == 200, "health_no_paths");
+            var health = await service.Dispatch("GET", "/health", null, null, []);
+            Check(health.Status == 200, "health_no_paths");
+            var healthBody = JsonSerializer.SerializeToElement(health.Body, Program.Json);
+            var capabilities = healthBody.GetProperty("capabilities").EnumerateArray().Select(item => item.GetString()).ToArray();
+            Check(healthBody.GetProperty("protocolVersion").GetInt32() == 1 &&
+                capabilities.Contains("cancel") && capabilities.Contains("confirmed_cancel"), "health_confirms_cancel_capability");
             await Refuses(() => service.Dispatch("POST", "/connect", null, null, Empty), 403, "origin_required");
             await Refuses(() => service.Dispatch("GET", "/jobs?token=secret", Origin, null, []), 400, "query_rejected");
             await Refuses(() => service.Dispatch("DELETE", "/health", Origin, null, []), 405, "method_rejected");
@@ -201,7 +220,11 @@ internal static class SelfTests
             var nextBody = JsonSerializer.SerializeToUtf8Bytes(new { clientDirectory = client, targetAccountId = "synthetic-next", riskAcknowledged = true }, Program.Json);
             var active = JsonSerializer.SerializeToElement((await service.Dispatch("POST", "/jobs", Origin, nextAuth, nextBody)).Body, Program.Json);
             var nextRoute = "/jobs/" + active.GetProperty("jobId").GetGuid();
-            var cancelled = JsonSerializer.SerializeToElement((await service.Dispatch("POST", nextRoute + "/cancel", Origin, nextAuth, Empty)).Body, Program.Json);
+            var stopping = service.Dispatch("POST", nextRoute + "/cancel", Origin, nextAuth, Empty);
+            var nextDir = Security.JobDirectory(active.GetProperty("jobId").GetGuid(), Path.Combine(root, "jobs"));
+            Check(!stopping.IsCompleted && File.Exists(Path.Combine(nextDir, "cancel")), "stop_requires_worker_acknowledgment");
+            CaptureWorker.WriteProgress(nextDir, new("stopped", "cancel", "cancelled"));
+            var cancelled = JsonSerializer.SerializeToElement((await stopping).Body, Program.Json);
             Check(cancelled.GetProperty("state").GetString() == "stopped", "cancelled_job");
             await Refuses(() => service.Dispatch("GET", nextRoute + "/result", Origin, nextAuth, []), 409, "cancel_result_blocked");
             service.StopOwnedJobs();
@@ -215,9 +238,10 @@ internal static class SelfTests
             Check(pendingStart.IsCompletedSuccessfully, "start_returns_before_uac_completes");
             var pendingId = JsonSerializer.SerializeToElement((await pendingStart).Body, Program.Json).GetProperty("jobId").GetGuid();
             var pendingRoute = "/jobs/" + pendingId;
-            await pendingService.Dispatch("POST", pendingRoute + "/cancel", Origin, pendingAuth, Empty);
+            var pendingStop = pendingService.Dispatch("POST", pendingRoute + "/cancel", Origin, pendingAuth, Empty);
+            Check(!pendingStop.IsCompleted, "stop_waits_for_pending_uac");
             delayed.Pending.SetException(new ApiFault(500, "synthetic_uac_failure"));
-            await Task.Delay(10);
+            Check((await pendingStop).Status == 200, "stop_after_uac_declined");
             CaptureWorker.WriteProgress(Security.JobDirectory(pendingId, pendingRoot), new("capturing", "capture", null, DateTimeOffset.UtcNow));
             var afterCancel = JsonSerializer.SerializeToElement((await pendingService.Dispatch("GET", pendingRoute, Origin, pendingAuth, [])).Body, Program.Json);
             Check(afterCancel.GetProperty("state").GetString() == "stopped", "cancel_stays_terminal_after_delayed_uac_or_progress");

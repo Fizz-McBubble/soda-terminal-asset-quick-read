@@ -125,10 +125,12 @@ internal static class Program
             catch (Exception error) when (IsBindFailure(error)) { throw new BindUnavailableException(BindCode(error)!.Value, error); }
             Console.WriteLine($"Soda Asset Quick Read {LaunchIdentity.Version} listening on 127.0.0.1:{port}; capture requires an explicit browser start and UAC.");
             var identityServer = LaunchIdentity.IdentityServer(shutdown.Token, pipeName);
+            var idle = bridge.Lifetime.WatchAsync(bridge.HasLiveWork, shutdown);
             try { await app.WaitForShutdownAsync(shutdown.Token); }
             finally
             {
                 shutdown.Cancel(); bridge.StopOwnedJobs();
+                await idle;
                 await app.StopAsync();
                 try { await identityServer; } catch (OperationCanceledException) { }
             }
@@ -141,7 +143,16 @@ internal static class Program
     }
     internal static async Task Handle(HttpContext context, BridgeService bridge)
     {
+        // Health probes never renew a session. Kestrel drains them on shutdown.
+        bool tracked = context.Request.Path != "/health" && context.Request.Method != "OPTIONS";
+        if (tracked && !bridge.Lifetime.TryEnter()) { context.Response.StatusCode = 503; return; }
+        try { await ServeRequest(context, bridge); }
+        finally { if (tracked) bridge.Lifetime.Leave(); }
+    }
+    private static async Task ServeRequest(HttpContext context, BridgeService bridge)
+    {
         var req = context.Request; var res = context.Response;
+        Reply? delivered = null;
         try
         {
             var origin = req.Headers.ContainsKey("Origin") ? req.Headers["Origin"].ToString() : null;
@@ -185,11 +196,20 @@ internal static class Program
             var reply = await bridge.Dispatch(req.Method, req.Path.Value!, origin, req.Headers["Authorization"], body);
             res.StatusCode = reply.Status;
             await Write(res, reply.Body);
+            delivered = reply;
         }
         catch (ApiFault error) { res.StatusCode = error.Status; await Write(res, new { error = new { code = error.Code } }); }
         catch (OperationCanceledException) { res.StatusCode = 408; await Write(res, new { error = new { code = "body_timeout" } }); }
         catch { res.StatusCode = 500; try { await Write(res, new { error = new { code = "bridge_request_failed" } }); } catch { } }
-        finally { await res.CompleteAsync(); }
+        finally
+        {
+            await res.CompleteAsync();
+            if (!context.RequestAborted.IsCancellationRequested)
+            {
+                if (delivered?.Result is { } result) bridge.ResultDelivered(result);
+                else if (delivered?.OfferedJob is { } id) bridge.Lifetime.Offer(id);
+            }
+        }
     }
     private static async Task Write(HttpResponse response, object value)
     {
@@ -207,4 +227,4 @@ internal sealed class ApiFault(int status, string code, string? candidateStatus 
     internal int? CandidateIssueCount { get; } = candidateIssueCount;
     internal string? CandidateIssueGroup { get; } = candidateIssueGroup;
 }
-internal sealed record Reply(int Status, object Body);
+internal sealed record Reply(int Status, object Body, Job? Result = null, Guid? OfferedJob = null);
